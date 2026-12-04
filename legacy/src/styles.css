@@ -43,8 +43,6 @@ h1, h2 { text-wrap: balance; margin: 0; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 [hidden] { display: none !important; }
-.signed-out .sb-nav .tab:not([data-tab="help"]):not([data-tab="about"]),
-.signed-out #btn-subscription { display: none; }
 .guest-welcome { padding: clamp(20px, 5vw, 48px); }
 
 /* ---- Шапка */

@@ -13,86 +13,85 @@ def mock_auth(route):
     route.fulfill(response=response, body=body)
 
 
+def guest_preview(page, heading, action):
+    preview = page.locator('.guest-preview')
+    expect(preview.get_by_role('heading', name=heading, exact=True)).to_be_visible(timeout=15000)
+    expect(preview.get_by_role('button', name=action, exact=True)).to_be_visible()
+    expect(preview.get_by_role('button', name=action, exact=True)).to_be_disabled()
+    expect(preview.get_by_role('button', name='Войти или зарегистрироваться', exact=True)).to_be_enabled()
+    expect(preview.locator('input[type="file"], video, canvas')).to_have_count(0)
+
+
 def check_auth_transitions(browser, base, legacy=False):
     with browser.new_context() as context:
-        # Use the actual Account observer and app, but isolate cloud calls from
-        # this disposable auth fixture so nothing writes to production.
         context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
         context.route('**/src/cloud/firebase.ts*', mock_auth)
+        context.add_init_script('''window.cameraCalls = 0;
+            if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = () => {
+                window.cameraCalls++; return Promise.reject(new Error("test"));
+            };''')
+        billing_requests = []
+        context.on('request', lambda request: billing_requests.append(request.url) if '/api/billing/' in request.url else None)
         page = context.new_page()
-        page.goto(base if legacy else base + '#/analytics')
-        guest_button = page.get_by_role('button', name='Войти или зарегистрироваться', exact=True)
-        expect(guest_button).to_be_visible(timeout=15000)
+        page.goto(base if legacy else base + '#/setup/video')
         page.wait_for_function('typeof window.testAuth === "function"')
         page.evaluate('window.testAuth({uid: "local-test", email: null, isAnonymous: true})')
-        expect(guest_button).to_be_visible()
-        page.evaluate('window.testAuth({uid: "local-test", email: "test@example.invalid", isAnonymous: false})')
         if legacy:
-            expect(page.locator('#monitoring')).to_be_visible()
+            for tab, heading, action in [
+                ('monitoring', 'Мониторинг', 'Запустить подсчёт'), ('check', 'Анализ', 'Выбрать видео'),
+                ('records', 'Записи', 'Воспроизвести'), ('stats', 'Статистика', 'Отчёт PDF'),
+            ]:
+                page.locator(f'[data-tab="{tab}"]').click()
+                guest_preview(page, heading, action)
+                expect(page.locator('#monitoring, #stats, main.layout').filter(visible=True)).to_have_count(0)
+        else:
+            guest_preview(page, 'Проверка на видеофайле', 'Выбрать видео')
+            menu = page.get_by_role('navigation', name='Основное меню')
+            for name, heading, action in [
+                ('Настройка камеры', 'Настройка камеры', 'Добавить камеру'),
+                ('Запустить подсчёт Live', 'Live', 'Запустить подсчёт'),
+                ('Аналитика', 'Аналитика', 'Отчёт PDF'),
+                ('Дополнительная аналитика', 'Дополнительная аналитика', 'Отчёт для клиента'),
+                ('Записи', 'Записи', 'Воспроизвести'),
+            ]:
+                menu.get_by_role('link', name=name, exact=True).click()
+                guest_preview(page, heading, action)
+            page.goto(base + '#/analytics')
+            page.keyboard.press('Control+k')
+            expect(page.get_by_role('dialog', name='Поиск')).to_have_count(0)
+        assert page.evaluate('window.cameraCalls') == 0
+        assert not billing_requests
+        page.locator('.guest-preview').get_by_role('button', name='Войти или зарегистрироваться').click()
+        if legacy:
+            expect(page.locator('#btn-signin')).to_be_visible()
+            expect(page.locator('#btn-signup')).to_be_visible()
+            page.locator('#account-dialog').press('Escape')
+        else:
+            dialog = page.get_by_role('dialog', name='Вход в Mantis')
+            expect(dialog.get_by_role('button', name='Войти', exact=True)).to_be_visible()
+            expect(dialog.get_by_role('button', name='Регистрация', exact=True)).to_be_visible()
+            dialog.get_by_role('button', name='Закрыть').click()
+        page.evaluate('window.testAuth({uid: "local-test", email: "test@example.invalid", isAnonymous: false})')
+        expect(page.locator('.guest-preview')).to_be_hidden()
+        if legacy:
             page.locator('[data-tab="stats"]').click()
             expect(page.get_by_role('heading', name='Статистика по часам')).to_be_visible()
         else:
-            expect(page.get_by_role('heading', name='Аналитика', exact=True)).to_be_visible()
-            for url, heading in [('setup/new', 'Источник'), ('compare/period', 'Дополнительная аналитика')]:
-                page.goto(base + '#/' + url)
-                expect(page.get_by_role('heading', name=heading, exact=True)).to_be_visible()
+            expect(page.get_by_role('button', name='Отчёт PDF', exact=True)).to_be_enabled()
             page.keyboard.press('Control+k')
             expect(page.get_by_role('dialog', name='Поиск')).to_be_visible()
         page.evaluate('window.testAuth(null)')
-        expect(guest_button).to_be_visible()
         if legacy:
-            expect(page.locator('[data-tab="stats"]')).to_be_hidden()
+            page.locator('[data-tab="stats"]').click()
+            guest_preview(page, 'Статистика', 'Отчёт PDF')
             expect(page.get_by_role('heading', name='Статистика по часам')).to_be_hidden()
         else:
+            guest_preview(page, 'Аналитика', 'Отчёт PDF')
             expect(page.get_by_role('dialog', name='Поиск')).to_be_hidden()
-            expect(page.get_by_role('heading', name='Дополнительная аналитика')).to_be_hidden()
-        print(f'{"B" if legacy else "A"}: анонимный Firebase-пользователь, вход и выход проверены')
+        print(f'{"B" if legacy else "A"}: гостевые разделы, заблокированные действия, вход и выход проверены')
+
 
 with sync_playwright() as p:
     browser = p.chromium.launch(channel='chrome', headless=True)
-    results = []
-    with browser.new_context() as context:
-        page = context.new_page()
-        base = 'http://127.0.0.1:5187/'
-        page.goto(base)
-        menu = page.get_by_role('navigation', name='Основное меню')
-        expect(menu).to_be_visible(timeout=15000)
-        for name in ['Настройка камеры', 'Аналитика', 'Дополнительная аналитика', 'Записи', 'Запустить подсчёт Live']:
-            if menu.get_by_role('link', name=name, exact=True).is_visible():
-                results.append(f'A: для гостя видна ссылка «{name}»')
-        expect(menu.get_by_role('button', name='Вход и Регистрация')).to_be_visible()
-        for route in ['setup/new', 'setup/plan', 'setup/video', 'analytics', 'compare/period', 'live', 'records']:
-            page.goto(base + '#/' + route)
-            page.reload()
-            expect(menu).to_be_visible(timeout=15000)
-            if not page.get_by_role('button', name='Войти или зарегистрироваться', exact=True).is_visible():
-                results.append(f'A: прямой маршрут #/{route} не показывает требование входа')
-        page.keyboard.press('Control+k')
-        if page.get_by_role('dialog', name='Поиск').is_visible():
-            results.append('A: гостю доступен быстрый поиск по рабочим данным')
-            page.keyboard.press('Escape')
-        page.goto(base)
-        page.reload()
-        menu.get_by_role('button', name='Вход и Регистрация').click()
-        dialog = page.get_by_role('dialog', name='Вход в Mantis')
-        expect(dialog.get_by_role('button', name='Войти', exact=True)).to_be_visible()
-        expect(dialog.get_by_role('button', name='Регистрация', exact=True)).to_be_visible()
-        print('A: форма входа и регистрации доступна')
-    with browser.new_context() as context:
-        page = context.new_page()
-        page.goto('http://127.0.0.1:5188/')
-        account = page.locator('#btn-account')
-        expect(account).to_be_visible(timeout=15000)
-        for tab in ['check', 'monitoring', 'stats', 'records', 'sites', 'demo']:
-            if page.locator(f'[data-tab="{tab}"]').is_visible():
-                results.append(f'B: гостю видна вкладка {tab}')
-        if page.locator('#monitoring').is_visible() or page.locator('main.layout').is_visible():
-            results.append('B: гостю видна рабочая область')
-        account.click()
-        expect(page.locator('#btn-signin')).to_be_visible()
-        expect(page.locator('#btn-signup')).to_be_visible()
-        print('B: форма входа и регистрации доступна')
-    assert not results, '\n' + '\n'.join(results)
-    print('Гостевой доступ: обе версии прошли проверку')
     check_auth_transitions(browser, 'http://127.0.0.1:5187/')
     check_auth_transitions(browser, 'http://127.0.0.1:5188/', legacy=True)

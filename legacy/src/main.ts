@@ -4,8 +4,10 @@ import "@fontsource-variable/onest";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/600.css";
 import "./styles.css";
+import { h, render } from "preact";
 import { abInit, abTrack } from "../../ab/client";
 import { VIDEO_CHECK_REQUIREMENTS, billing, takePaymentReturn } from "../../src/app/billing";
+import { GuestPreview, type PreviewSection } from "../../src/app/GuestPreview";
 import { openSubscription } from "./ui/subscription";
 
 import { type AnalyticsEvent } from "./engine/analytics";
@@ -915,7 +917,6 @@ accountBtn.addEventListener("click", () => {
   fillProfileForm();
   accountDialog.showModal();
 });
-$("#guest-login").addEventListener("click", () => accountBtn.click());
 
 async function authAction(fn: () => Promise<void>, okText?: string): Promise<void> {
   const email = $<HTMLInputElement>("#auth-email").value;
@@ -1507,9 +1508,26 @@ $("#btn-stats-refresh").addEventListener("click", refreshStats);
 
 // ================================================================ вкладки
 
+const GUEST_TABS: Partial<Record<Tab, { section: PreviewSection; title?: string }>> = {
+  guest: { section: "start" }, check: { section: "video", title: "Анализ" },
+  monitoring: { section: "live", title: "Мониторинг" }, stats: { section: "analytics", title: "Статистика" },
+  records: { section: "records" }, sites: { section: "sites" }, demo: { section: "demo" },
+};
+let guestTab: Tab = "guest";
+function showGuestPreview(tab: Tab): void {
+  const preview = GUEST_TABS[tab];
+  if (!preview) return;
+  guestTab = tab;
+  render(h(GuestPreview, { ...preview, onLogin: () => accountBtn.click() }), $("#guest-welcome"));
+  document.querySelectorAll<HTMLButtonElement>(".tab").forEach((b) =>
+    b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"),
+  );
+}
+
 function switchTab(tab: Tab): void {
-  if (!account.uid && tab !== "guest" && tab !== "help" && tab !== "about") {
-    accountBtn.click();
+  if (!account.uid && tab !== "guest" && GUEST_TABS[tab]) {
+    switchTab("guest");
+    showGuestPreview(tab);
     return;
   }
   if (tab === currentTab) return;
@@ -1522,6 +1540,7 @@ function switchTab(tab: Tab): void {
   }
   currentTab = tab;
   $("#guest-welcome").hidden = tab !== "guest";
+  if (tab === "guest") showGuestPreview("guest");
   abTrack("screen_view", { screen: tab });
   document.querySelectorAll<HTMLButtonElement>(".tab").forEach((b) =>
     b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"),
@@ -1578,10 +1597,12 @@ function switchTab(tab: Tab): void {
 document.querySelectorAll<HTMLButtonElement>(".tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab as Tab)));
 
 let wasSignedIn = false;
+showGuestPreview("guest");
 account.subscribe(() => {
   const signedIn = !!account.uid;
-  document.body.classList.toggle("signed-out", !signedIn);
-  if (signedIn && currentTab === "guest") switchTab("monitoring");
+  $(".tab[data-tab=check]").hidden = signedIn;
+  $<HTMLButtonElement>("#btn-subscription").disabled = !signedIn;
+  if (signedIn && currentTab === "guest") switchTab(guestTab === "guest" ? "monitoring" : guestTab);
   if (!signedIn && wasSignedIn) {
     for (const d of document.querySelectorAll<HTMLDialogElement>("dialog[open]:not(#account-dialog)")) d.close();
     if (pilot) {

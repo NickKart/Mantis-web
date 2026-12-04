@@ -1,0 +1,26 @@
+.guest-preview { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.guest-head { display: grid; gap: 6px; }
+.guest-head p, .guest-notice p, .guest-panel p { margin: 0; color: var(--muted); }
+.guest-notice { display: flex; gap: 12px 20px; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent-soft); }
+.guest-notice > div { flex: 1 1 280px; }
+.guest-notice .btn { white-space: normal; }
+.guest-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+.guest-panel { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel, #fff); }
+.guest-panel h2 { font-size: 17px; }
+.guest-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.guest-preview .guest-actions .btn:disabled { opacity: 1; cursor: not-allowed; color: var(--muted); background: var(--soft, var(--bg-2)); border: 1px solid var(--line); white-space: normal; }
+.guest-diagram, .guest-frame { width: 100%; color: var(--accent); background: var(--soft, var(--bg-2)); border: 1px solid var(--line); border-radius: 8px; }
+.guest-diagram { display: block; max-height: 220px; }
+.guest-frame { position: relative; display: grid; align-items: start; aspect-ratio: 16 / 7; padding: 10px; }
+.guest-frame span { color: var(--muted); }
+.guest-frame-zone { position: absolute; inset: 30% 20% 20%; transform: skewX(-14deg); border: 2px solid currentColor; border-radius: 4px; background: var(--accent-soft); }
+.guest-frame-line { position: absolute; top: 28%; bottom: 14%; left: 61%; border-left: 2px dashed currentColor; transform: rotate(16deg); }
+.guest-funnel { margin: 0; display: grid; gap: 8px; }
+.guest-funnel > div { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; }
+.guest-funnel dd { margin: 0; font-weight: 600; }
+.guest-bar { grid-column: 1 / -1; height: 7px; background: var(--soft, var(--bg-2)); border-radius: 4px; overflow: hidden; }
+.guest-bar i, .guest-columns i { display: block; background: var(--accent); border-radius: 4px; height: 100%; }
+.guest-columns { display: flex; gap: 4%; align-items: end; height: 124px; border-bottom: 1px solid var(--line); }
+.guest-columns i { flex: 1; }
+.guest-table { width: 100%; border-collapse: collapse; }
+.guest-table th, .guest-table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }

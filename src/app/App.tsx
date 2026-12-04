@@ -6,6 +6,7 @@ import { listRecordings, type RecordingMeta } from "../twin/store";
 import { abTrack } from "../../ab/client";
 import { type ReturnKind, takePaymentReturn } from "./billing";
 import { core } from "./core";
+import { GuestPreview, type PreviewSection } from "./GuestPreview";
 import { Subscription } from "./Subscription";
 import { onboarding } from "./progress";
 import {
@@ -32,14 +33,20 @@ export const TITLES: Record<Screen, string> = {
   start: "Как начать работать", live: "Live", setup: "Настройка камеры", analytics: "Аналитика", compare: "Дополнительная аналитика", records: "Записи",
 };
 
+function previewSection(screen: Screen, param: string): PreviewSection {
+  if (screen !== "setup") return screen;
+  if (param === "video" || param === "plan") return param;
+  if (param === "new" || param.endsWith("/source")) return "source";
+  return "setup";
+}
+
 export function App() {
   const route = useRoute();
   const [signedIn, setSignedIn] = useState(() => !!core.account.uid);
   const [menuOpen, setMenuOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const [profile, setProfile] = useState(false);
-  const screen = signedIn ? route.screen : "start";
-  const param = signedIn ? route.param : "";
+  const { screen, param } = route;
   useEffect(() => core.account.subscribe(() => {
     setSignedIn(!!core.account.uid);
     if (!core.account.uid) setPalette(false);
@@ -77,24 +84,21 @@ export function App() {
   return (
     <div class="app">
       <Sidebar screen={screen} open={menuOpen} onToggle={() => setMenuOpen((v) => !v)} onSearch={() => setPalette(true)} onProfile={() => setProfile(true)} />
-      {!signedIn && (
-        <main class="main onb" id="start">
-          <header class="onb-head">
-            <h1>Добро пожаловать в Mantis</h1>
-            <p class="onb-lead">Войдите в аккаунт или зарегистрируйтесь, чтобы настроить камеру, запустить подсчёт и открыть аналитику.</p>
-            <button class="btn primary lg" onClick={() => setProfile(true)}>Войти или зарегистрироваться</button>
-          </header>
-        </main>
+      {signedIn ? (
+        <>
+          {screen === "start" && <Onboarding />}
+          {screen === "live" && <Live />}
+          {screen === "setup" && <Setup param={param} />}
+          {screen === "analytics" && <Analytics />}
+          {screen === "compare" && <Compare param={param} />}
+          {screen === "records" && <Records param={param} />}
+          {palette && <Palette onClose={() => setPalette(false)} onProfile={() => setProfile(true)} />}
+          <AskHost />
+        </>
+      ) : (
+        <GuestPreview className="main" section={previewSection(screen, param)} onLogin={() => setProfile(true)} />
       )}
-      {signedIn && screen === "start" && <Onboarding />}
-      {screen === "live" && <Live />}
-      {screen === "setup" && <Setup param={param} />}
-      {screen === "analytics" && <Analytics />}
-      {screen === "compare" && <Compare param={param} />}
-      {screen === "records" && <Records param={param} />}
-      {signedIn && palette && <Palette onClose={() => setPalette(false)} onProfile={() => setProfile(true)} />}
       {profile && <ProfileModal returned={paymentReturn} onClose={() => setProfile(false)} />}
-      {signedIn && <AskHost />}
       <Toasts />
     </div>
   );
@@ -132,20 +136,20 @@ function Sidebar(p: { screen: Screen; open: boolean; onToggle: () => void; onSea
               {!user && <span class="dot-next" aria-label="следующий шаг" />}
             </button>
           ),
-          (user || m.screen === "start") && <a key={m.screen} class="nav" href={`#/${m.screen}`} aria-current={p.screen === m.screen ? "page" : undefined}>
+          <a key={m.screen} class="nav" href={`#/${m.screen}`} aria-current={p.screen === m.screen ? "page" : undefined}>
             <m.Icon color={p.screen === m.screen && m.screen === "analytics" ? "#2370B4" : m.color} />
             <span class="nav-text">{m.label}</span>
-            {m.screen === "live" && c.pilot.running && <span class={`dot-live ${c.pilot.state === "recovering" ? "warn" : ""}`} title="Идёт подсчёт" />}
+            {user && m.screen === "live" && c.pilot.running && <span class={`dot-live ${c.pilot.state === "recovering" ? "warn" : ""}`} title="Идёт подсчёт" />}
             {m.step !== undefined && m.step === ob?.next && !(m.screen === "live" && c.pilot.running) && <span class="dot-next" aria-label="следующий шаг" />}
           </a>,
         ])}
       </div>
       <div class="side-bottom">
-        {user && <div class="nav-list">
-          <button class="nav" onClick={p.onSearch}>
+        <div class="nav-list">
+          <button class="nav" disabled={!user} onClick={p.onSearch}>
             <IcSearch />Поиск<span class="kbd">{mac ? "⌘K" : "Ctrl K"}</span>
           </button>
-        </div>}
+        </div>
         <SystemBox />
       </div>
     </nav>
@@ -156,8 +160,8 @@ function SystemBox() {
   const c = useCore();
   useTick(1000);
   const st = c.account.state;
-  const det = c.detectorState;
-  const fps = c.pilot.running ? c.pilot.fps : 0;
+  const det = st.user ? c.detectorState : "idle";
+  const fps = st.user && c.pilot.running ? c.pilot.fps : 0;
   const detText = det === "ready" ? `Нейросеть · ${c.backendShort}${fps ? ` · ${Math.round(fps)} к/с` : ""}`
     : det === "loading" ? "Нейросеть загружается…" : det === "error" ? "Нейросеть не загрузилась" : "Нейросеть · не запущена";
   let cloud: string, cloudLed: string;
@@ -176,7 +180,7 @@ function SystemBox() {
     cloudLed = "";
   }
   return (
-    <div class="system" title={st.error ?? undefined}>
+    <div class="system" title={st.user ? st.error ?? undefined : undefined}>
       <span>Система</span>
       <span class="sys-row"><span class={`led ${det === "ready" ? "" : det === "error" ? "err" : det === "loading" ? "warn" : "off"}`} />{detText}</span>
       <span class="sys-row"><span class={`led ${cloudLed}`} />{cloud}</span>
