@@ -24,7 +24,7 @@ const STEPS: [Step, string][] = [["source", "Источник"], ["markup", "Р�
 export function Setup(p: { param: string }) {
   const c = useCore();
   const [id, sub] = p.param.split("/");
-  if (p.param === "video") return <VideoCheck />;
+  if (p.param === "video") return <VideoCheck key={c.account.uid} />;
   if (p.param === "plan") return <PlanPage />;
   if (!p.param) {
     if (!c.pilot.channels.length) return <Wizard key="new" channel={null} step="source" />;
@@ -96,7 +96,7 @@ function SetupHome() {
         </button>
         <button class="card p20 link-card grow1" onClick={() => go("setup", "video")}>
           <span class="link-ic"><IcFile size={20} /></span>
-          <span><b>Проверить на видеофайле</b><span class="sub">Разобрать готовый ролик: те же цифры, что даёт камера, выгрузка в CSV и JSON.</span></span>
+          <span><b>Проверить на видеофайле</b><span class="sub">Тарифы «Витрина» и «Сеть» при положительном балансе.</span></span>
           <IcArrow size={16} />
         </button>
       </div>

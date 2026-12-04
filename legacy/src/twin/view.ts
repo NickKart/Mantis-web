@@ -26,6 +26,7 @@ import { type AnalyzedFrame, VideoTwinBuilder, analyzeVideo, buildVideoTimeline,
 export interface TwinDeps {
   multi: MultiView;
   getDetector: () => Promise<Detector>;
+  requireVideoAccess: () => Promise<boolean>;
   toast: (text: string, error?: boolean) => void;
   /** Пороги анализа видео (разметка вкладки «Анализ», зона — весь кадр). */
   videoConfig: () => { cfg: AnalyticsConfig; entrance: Pt[] | null; fps: number };
@@ -671,6 +672,7 @@ export function mountTwin(root: HTMLElement, deps: TwinDeps): TwinView {
   }
 
   async function openVideo(file: File, analyzed?: { width: number; height: number; frames: AnalyzedFrame[] }): Promise<void> {
+    if (!(await deps.requireVideoAccess())) return;
     closeVideo();
     savedNote = "";
     const url = URL.createObjectURL(file);
@@ -752,6 +754,11 @@ export function mountTwin(root: HTMLElement, deps: TwinDeps): TwinView {
     renderSide(true);
     void (async () => {
       try {
+        if (!(await deps.requireVideoAccess())) {
+          if (video === s) closeVideo();
+          return;
+        }
+        if (video !== s || s.cancelled) return;
         const det = await deps.getDetector();
         s.tl = null;
         const builder = new VideoTwinBuilder(proj, model.plan, s.video.videoWidth, s.video.videoHeight, new Timeline(model.plan));

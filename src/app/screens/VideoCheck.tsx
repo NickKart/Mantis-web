@@ -10,6 +10,7 @@ import { saveRecording } from "../../twin/store";
 import { buildVideoTimeline, loadVideo } from "../../twin/video";
 import { type ReportContext, exportEvents, exportSummary, exportTracks } from "../../ui/report";
 import type { Markup } from "../../ui/draw";
+import { VIDEO_CHECK_REQUIREMENTS, billing } from "../billing";
 import { drawBoxes, drawMarkup, pickHandle } from "../draw";
 import { mmss, num, pct } from "../format";
 import { IcArrow, IcClose, IcDownload, IcFile, IcMap, IcPause, IcPlay } from "../icons";
@@ -45,6 +46,47 @@ function seekTo(v: HTMLVideoElement, t: number): Promise<void> {
 
 export function VideoCheck() {
   const c = useCore();
+  const [access, setAccess] = useState<"loading" | "allowed" | "denied" | "error">("loading");
+  const mounted = useRef(false);
+  const verifyAccess = async () => {
+    const uid = c.account.uid;
+    if (!uid) return false;
+    try {
+      const allowed = await billing.videoCheckAccess();
+      if (!mounted.current || c.account.uid !== uid) return false;
+      setAccess(allowed ? "allowed" : "denied");
+      return allowed;
+    } catch {
+      if (mounted.current && c.account.uid === uid) setAccess("error");
+      return false;
+    }
+  };
+  useEffect(() => {
+    mounted.current = true;
+    void verifyAccess();
+    return () => { mounted.current = false; };
+  }, []);
+
+  if (access === "allowed") return <VideoCheckWorkspace verifyAccess={verifyAccess} />;
+  return (
+    <main class="main">
+      <header class="page-head">
+        <div class="titles">
+          <h1>Проверка на видеофайле</h1>
+          <p class="lead" role="status">{access === "loading" ? "Проверяем доступ…" : access === "denied" ? VIDEO_CHECK_REQUIREMENTS : "Не удалось проверить доступ. Попробуйте ещё раз."}</p>
+        </div>
+      </header>
+      <div class="row">
+        <button class="btn" onClick={() => go("setup")}>К настройке камеры</button>
+        {access === "denied" && <button class="btn primary" onClick={() => window.dispatchEvent(new Event("mantis:profile"))}>Тарифы и баланс</button>}
+        {(access === "error" || access === "denied") && <button class="btn" onClick={() => { setAccess("loading"); void verifyAccess(); }}>Проверить снова</button>}
+      </div>
+    </main>
+  );
+}
+
+function VideoCheckWorkspace(p: { verifyAccess: () => Promise<boolean> }) {
+  const c = useCore();
   const saved = useRef(loadSaved());
   const [phase, setPhase] = useState<Phase>("pick");
   const [file, setFile] = useState<File | null>(null);
@@ -65,9 +107,10 @@ export function VideoCheck() {
   const counts = useRef<number[][]>([]);
   const stopReq = useRef(false);
   const started = useRef(0);
+  const starting = useRef(false);
 
+  useEffect(() => () => { stopReq.current = true; }, []);
   useEffect(() => () => {
-    stopReq.current = true;
     if (video) {
       video.pause();
       URL.revokeObjectURL(video.src);
@@ -90,21 +133,31 @@ export function VideoCheck() {
 
   const open = async (f: File) => {
     if (!f.type.startsWith("video/") && !/\.(mov|mp4|m4v|webm|mkv|avi)$/i.test(f.name)) return c.toast("Это не похоже на видео. Выберите файл MP4, MOV или WebM.", true);
+    if (!(await p.verifyAccess())) return;
+    stopReq.current = false;
+    const url = URL.createObjectURL(f);
     try {
-      const v = await loadVideo(URL.createObjectURL(f));
+      const v = await loadVideo(url);
       await seekTo(v, Math.min(0.5, (v.duration || 1) / 4));
+      if (stopReq.current) { URL.revokeObjectURL(url); return; }
       setFile(f);
       setVideo(v);
       setPhase("markup");
       void c.ensureDetector().catch((e: Error) => c.toast(`Нейросеть: ${e.message}`, true));
     } catch {
+      URL.revokeObjectURL(url);
       c.toast("Браузер не смог открыть это видео. Откройте страницу в Chrome или Safari либо перекодируйте ролик в MP4 (H.264).", true);
     }
   };
 
   const run = async () => {
     const v = video;
-    if (!v) return;
+    if (!v || starting.current) return;
+    starting.current = true;
+    const allowed = await p.verifyAccess();
+    starting.current = false;
+    if (!allowed) return;
+    stopReq.current = false;
     try {
       localStorage.setItem(KEY, JSON.stringify({ markup: m, direction: dir, fps }));
     } catch {
@@ -115,6 +168,7 @@ export function VideoCheck() {
       setStat("Загружаю нейросеть…");
       setPhase("run");
       det = await c.ensureDetector();
+      if (stopReq.current) return;
     } catch (e) {
       c.toast(`Нейросеть не загрузилась: ${(e as Error).message}`, true);
       setPhase("markup");
@@ -129,7 +183,6 @@ export function VideoCheck() {
     const session = new Session(cfg, W, H, m.entranceEnabled ? m.entrance : null, fps);
     frames.current = [];
     counts.current = [[0, 0, 0, 0, 0, 0]];
-    stopReq.current = false;
     started.current = performance.now();
     v.pause();
     const total = Math.max(1, Math.floor(v.duration * fps));

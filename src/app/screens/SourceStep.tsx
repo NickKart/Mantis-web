@@ -33,7 +33,7 @@ export function SourceStep(p: { config: ChannelConfig | null; onNext: (src: { ki
         {([
           ["webcam", IcCam, "Камера компьютера или USB", "Встроенная камера, веб-камера, телефон как камера"],
           ["ip", IcWifi, "IP-камера", c.bridge ? "Wi-Fi или LAN-камера в сети магазина" : "В программе Mantis для компьютера"],
-          ["file", IcFile, "Видеофайл", "Проверить подсчёт на готовом ролике"],
+          ["file", IcFile, "Видеофайл", "Тарифы «Витрина» и «Сеть» при положительном балансе"],
         ] as [Kind, typeof IcCam, string, string][]).map(([k, Icon, t, d]) => (
           <button key={k} role="radio" aria-checked={kind === k} class="src-kind" onClick={() => (k === "file" ? go("setup", "video") : setKind(k))}>
             <Icon size={22} color={kind === k ? "#1D5C96" : "#3A4456"} />

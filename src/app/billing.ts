@@ -45,6 +45,7 @@ export interface BillingStatus {
 
 export const billing = {
   status: () => call<BillingStatus>("status"),
+  videoCheckAccess: async () => (await call<{ allowed: boolean }>("video-check-access")).allowed === true,
   pay: (s: Selection, saveCard: boolean) => call<{ url: string; paymentId: string }>("pay", { ...s, saveCard }),
   /** {url} – привязать карту на странице ЮKassa; {account} – пробный период уже начался. */
   trial: (plan: Selection["plan"], cameras: number) => call<{ url?: string; account?: Account }>("trial", { plan, cameras }),
@@ -54,6 +55,8 @@ export const billing = {
 };
 
 export type ReturnKind = "payment" | "card";
+
+export const VIDEO_CHECK_REQUIREMENTS = "Проверка на видеофайле доступна только на тарифах «Витрина» и «Сеть» при положительном балансе.";
 
 /** Пользователь вернулся со страницы ЮKassa: после оплаты (?payment=return) или привязки карты (?card=return). */
 export function takePaymentReturn(): ReturnKind | null {

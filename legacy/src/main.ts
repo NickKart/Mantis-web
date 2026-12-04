@@ -5,7 +5,7 @@ import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/600.css";
 import "./styles.css";
 import { abInit, abTrack } from "../../ab/client";
-import { takePaymentReturn } from "../../src/app/billing";
+import { VIDEO_CHECK_REQUIREMENTS, billing, takePaymentReturn } from "../../src/app/billing";
 import { openSubscription } from "./ui/subscription";
 
 import { type AnalyticsEvent } from "./engine/analytics";
@@ -187,6 +187,7 @@ async function openFile(file: File): Promise<void> {
     toast("Это не похоже на видео. Выберите файл MP4, MOV или WebM.", true);
     return;
   }
+  if (!(await requireVideoAccess())) return;
   closeSource();
   const video = document.createElement("video");
   video.muted = true;
@@ -570,6 +571,9 @@ function assignNumbers(session: Session, t: number, boxes: OverlayBox[]): void {
 async function startAnalysis(): Promise<void> {
   if (!account.uid) return;
   if (!source || running) return;
+  const selected = source;
+  if (selected.kind === "file" && !(await requireVideoAccess())) return;
+  if (source !== selected || running || !account.uid) return;
   save();
   let det: Detector;
   try {
@@ -856,6 +860,20 @@ const account = new Account();
 const accountBtn = $("#btn-account");
 const accountDialog = $<HTMLDialogElement>("#account-dialog");
 
+async function requireVideoAccess(): Promise<boolean> {
+  const uid = account.uid;
+  if (!uid) return false;
+  try {
+    const allowed = await billing.videoCheckAccess();
+    if (account.uid !== uid) return false;
+    if (allowed) return true;
+    toast(VIDEO_CHECK_REQUIREMENTS, true);
+  } catch {
+    if (account.uid === uid) toast("Не удалось проверить доступ. Попробуйте ещё раз.", true);
+  }
+  return false;
+}
+
 // Подписка (как в новой версии): оплата через ЮKassa, пробный период. Нужен вход.
 function showSubscription(returned: ReturnType<typeof takePaymentReturn> = null): void {
   if (!account.state.user) {
@@ -984,6 +1002,7 @@ const records = mountRecords($("#records"));
 const twin = mountTwin($("#twin"), {
   multi: multi!,
   getDetector: ensureDetector,
+  requireVideoAccess,
   toast,
   goCameras: () => monitoring.go("cameras"),
   goPlan: () => monitoring.go("plan"),
