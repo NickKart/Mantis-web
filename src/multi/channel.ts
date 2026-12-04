@@ -250,10 +250,10 @@ export class Channel {
 
   // ---------------------------------------------------------------- подсчёт
 
-  async start(fps: number): Promise<void> {
+  async start(fps: number, canStart: () => boolean = () => true): Promise<void> {
     await this.stopPreview();
     await this.stopTuneLoop();
-    if (this.running) return;
+    if (this.running || !canStart()) return;
     this.running = true;
     this.base = emptyHour();
     this.accounted = emptyHour();

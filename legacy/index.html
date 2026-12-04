@@ -14,7 +14,7 @@
     <link rel="icon" type="image/png" href="./favicon.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
   </head>
-  <body>
+  <body class="signed-out">
     <aside class="topbar sidebar" id="sidebar">
       <a class="brand" href="./" aria-label="Mantis — в начало">
         <img src="./icon-192.png" alt="" width="34" height="34" />
@@ -40,7 +40,13 @@
       </div>
     </aside>
 
-    <main class="layout">
+    <section class="guest-welcome" id="guest-welcome" aria-labelledby="guest-title">
+      <h1 id="guest-title">Добро пожаловать в Mantis</h1>
+      <p class="lead">Войдите в аккаунт или зарегистрируйтесь, чтобы настроить камеру, запустить подсчёт и открыть статистику.</p>
+      <button class="btn primary" id="guest-login" type="button">Войти или зарегистрироваться</button>
+    </section>
+
+    <main class="layout" hidden>
       <!-- Сцена: видео, разметка, наложение -->
       <section class="stage-wrap" aria-label="Видео">
         <div class="stage" id="stage">

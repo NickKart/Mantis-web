@@ -40,7 +40,8 @@ export class Account {
     let resolveReady!: () => void;
     this.ready = new Promise((r) => (resolveReady = r));
     try {
-      watchAuth((user) => {
+      watchAuth((candidate) => {
+        const user = candidate?.isAnonymous ? null : candidate;
         const changed = user?.uid !== this.state.user?.uid;
         this.set({ user });
         resolveReady();

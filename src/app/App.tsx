@@ -34,9 +34,16 @@ export const TITLES: Record<Screen, string> = {
 
 export function App() {
   const route = useRoute();
+  const [signedIn, setSignedIn] = useState(() => !!core.account.uid);
   const [menuOpen, setMenuOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const [profile, setProfile] = useState(false);
+  const screen = signedIn ? route.screen : "start";
+  const param = signedIn ? route.param : "";
+  useEffect(() => core.account.subscribe(() => {
+    setSignedIn(!!core.account.uid);
+    if (!core.account.uid) setPalette(false);
+  }), []);
   // вернулись со страницы оплаты ЮKassa – сразу открываем профиль с подпиской
   const [paymentReturn] = useState(() => takePaymentReturn());
   useEffect(() => {
@@ -45,15 +52,15 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    document.title = `Mantis – ${TITLES[route.screen]}`;
-    abTrack("screen_view", { screen: route.screen });
+    document.title = `Mantis – ${TITLES[screen]}`;
+    abTrack("screen_view", { screen });
     setMenuOpen(false);
     window.scrollTo(0, 0);
-  }, [route.screen, route.param]);
+  }, [screen, param]);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (core.account.uid && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((v) => !v);
       }
@@ -69,16 +76,25 @@ export function App() {
 
   return (
     <div class="app">
-      <Sidebar screen={route.screen} open={menuOpen} onToggle={() => setMenuOpen((v) => !v)} onSearch={() => setPalette(true)} onProfile={() => setProfile(true)} />
-      {route.screen === "start" && <Onboarding />}
-      {route.screen === "live" && <Live />}
-      {route.screen === "setup" && <Setup param={route.param} />}
-      {route.screen === "analytics" && <Analytics />}
-      {route.screen === "compare" && <Compare param={route.param} />}
-      {route.screen === "records" && <Records param={route.param} />}
-      {palette && <Palette onClose={() => setPalette(false)} onProfile={() => setProfile(true)} />}
+      <Sidebar screen={screen} open={menuOpen} onToggle={() => setMenuOpen((v) => !v)} onSearch={() => setPalette(true)} onProfile={() => setProfile(true)} />
+      {!signedIn && (
+        <main class="main onb" id="start">
+          <header class="onb-head">
+            <h1>Добро пожаловать в Mantis</h1>
+            <p class="onb-lead">Войдите в аккаунт или зарегистрируйтесь, чтобы настроить камеру, запустить подсчёт и открыть аналитику.</p>
+            <button class="btn primary lg" onClick={() => setProfile(true)}>Войти или зарегистрироваться</button>
+          </header>
+        </main>
+      )}
+      {signedIn && screen === "start" && <Onboarding />}
+      {screen === "live" && <Live />}
+      {screen === "setup" && <Setup param={param} />}
+      {screen === "analytics" && <Analytics />}
+      {screen === "compare" && <Compare param={param} />}
+      {screen === "records" && <Records param={param} />}
+      {signedIn && palette && <Palette onClose={() => setPalette(false)} onProfile={() => setProfile(true)} />}
       {profile && <ProfileModal returned={paymentReturn} onClose={() => setProfile(false)} />}
-      <AskHost />
+      {signedIn && <AskHost />}
       <Toasts />
     </div>
   );
@@ -91,8 +107,8 @@ export const openProfile = () => window.dispatchEvent(new Event("mantis:profile"
 function Sidebar(p: { screen: Screen; open: boolean; onToggle: () => void; onSearch: () => void; onProfile: () => void }) {
   const c = useCore();
   useTick(5000);
-  const ob = onboarding();
   const user = c.account.state.user;
+  const ob = user ? onboarding() : null;
   const email = user?.email ?? "";
   const pointName = c.account.state.profile.name || c.account.state.profile.point;
   const initials = (pointName || email || "?").split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
@@ -113,23 +129,23 @@ function Sidebar(p: { screen: Screen; open: boolean; onToggle: () => void; onSea
             <button key="profile" class="nav" onClick={p.onProfile} title={user ? `Профиль · ${email}` : "Войти или зарегистрироваться"}>
               <span class="avatar">{user ? initials : "?"}</span>
               <span class="nav-text">{user ? pointName || email : "Вход и Регистрация"}</span>
-              {!user && ob.next === 0 && <span class="dot-next" aria-label="следующий шаг" />}
+              {!user && <span class="dot-next" aria-label="следующий шаг" />}
             </button>
           ),
-          <a key={m.screen} class="nav" href={`#/${m.screen}`} aria-current={p.screen === m.screen ? "page" : undefined}>
+          (user || m.screen === "start") && <a key={m.screen} class="nav" href={`#/${m.screen}`} aria-current={p.screen === m.screen ? "page" : undefined}>
             <m.Icon color={p.screen === m.screen && m.screen === "analytics" ? "#2370B4" : m.color} />
             <span class="nav-text">{m.label}</span>
             {m.screen === "live" && c.pilot.running && <span class={`dot-live ${c.pilot.state === "recovering" ? "warn" : ""}`} title="Идёт подсчёт" />}
-            {m.step !== undefined && m.step === ob.next && !(m.screen === "live" && c.pilot.running) && <span class="dot-next" aria-label="следующий шаг" />}
+            {m.step !== undefined && m.step === ob?.next && !(m.screen === "live" && c.pilot.running) && <span class="dot-next" aria-label="следующий шаг" />}
           </a>,
         ])}
       </div>
       <div class="side-bottom">
-        <div class="nav-list">
+        {user && <div class="nav-list">
           <button class="nav" onClick={p.onSearch}>
             <IcSearch />Поиск<span class="kbd">{mac ? "⌘K" : "Ctrl K"}</span>
           </button>
-        </div>
+        </div>}
         <SystemBox />
       </div>
     </nav>
@@ -203,7 +219,7 @@ function Palette(p: { onClose: () => void; onProfile: () => void }) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const found = cmds.filter((c) => words.every((w) => `${c.title} ${c.hint}`.toLowerCase().includes(w))).slice(0, 12);
   const run = (c: Cmd | undefined) => {
-    if (!c) return;
+    if (!c || !core.account.uid) return;
     p.onClose();
     c.run();
   };
@@ -267,7 +283,7 @@ function SignInModal(p: { onClose: () => void }) {
 
   return (
     <Modal title="Вход в Mantis" onClose={p.onClose}>
-      <p class="lead">Тот же аккаунт, что в приложении для iPhone и Mac. Без входа всё работает, но статистика остаётся только в этом браузере.</p>
+      <p class="lead">Подойдёт тот же аккаунт, что в приложении для iPhone и Mac. После входа откроются настройка камеры, подсчёт и аналитика.</p>
       <div class="field"><label for="pf-email">Почта</label>
         <input id="pf-email" class="input" type="email" autoComplete="email" value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} /></div>
       <div class="field"><label for="pf-pass">Пароль</label>

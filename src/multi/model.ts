@@ -190,6 +190,7 @@ export class MultiPilot {
   // ---------------------------------------------------------------- предпросмотр (экран открыт, пилот не идёт)
 
   setPreview(on: boolean): void {
+    on = on && !!this.h.account.uid;
     this.previewOn = on;
     for (const c of this.channels) {
       if (on && !this.running) void c.startPreview();
@@ -200,7 +201,8 @@ export class MultiPilot {
   // ---------------------------------------------------------------- запуск и остановка
 
   async start(): Promise<void> {
-    if (this.running || !this.channels.length) return;
+    const uid = this.h.account.uid;
+    if (!uid || this.running || !this.channels.length) return;
     this.running = true;
     abTrack("counting_started", { cameras: this.channels.length });
     try {
@@ -213,7 +215,11 @@ export class MultiPilot {
     this.startedAt = Date.now();
     this.totals = emptyHour();
     const fps = this.perCameraFps;
-    for (const c of this.channels) await c.start(fps);
+    const canStart = () => this.running && this.h.account.uid === uid;
+    for (const c of this.channels) {
+      await c.start(fps, canStart);
+      if (!canStart()) return;
+    }
     this.lastTick = this.lastFlush = this.lastBeatAt = performance.now();
     this.timer = window.setInterval(() => this.tick(), 1000);
     void this.heartbeat(true);

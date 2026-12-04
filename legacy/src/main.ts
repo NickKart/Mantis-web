@@ -132,8 +132,8 @@ let detectorLoading: Promise<Detector> | null = null;
 let running = false;
 let stopRequested = false;
 let previewRaf = 0;
-type Tab = "help" | "check" | "monitoring" | "demo" | "sites" | "stats" | "records" | "about";
-let currentTab: Tab = "check";
+type Tab = "guest" | "help" | "check" | "monitoring" | "demo" | "sites" | "stats" | "records" | "about";
+let currentTab: Tab = "guest";
 let pilot: PilotRunner | null = null;
 let pilotStatus: PilotStatus | null = null;
 
@@ -182,6 +182,7 @@ function resetDetector(): void {
 
 // ---------------------------------------------------------------- источник: файл
 async function openFile(file: File): Promise<void> {
+  if (!account.uid) return;
   if (!file.type.startsWith("video/") && !/\.(mov|mp4|m4v|webm|mkv|avi)$/i.test(file.name)) {
     toast("Это не похоже на видео. Выберите файл MP4, MOV или WebM.", true);
     return;
@@ -205,8 +206,14 @@ async function openFile(file: File): Promise<void> {
     toast("Браузер не смог открыть это видео. Откройте страницу в Chrome или Safari либо перекодируйте ролик в MP4 (H.264).", true);
     return;
   }
+  if (!account.uid) {
+    URL.revokeObjectURL(url);
+    video.removeAttribute("src");
+    return;
+  }
   source = { kind: "file", video, name: file.name, url, file };
   await seekTo(video, Math.min(0.5, (video.duration || 1) / 4));
+  if (!account.uid) return;
   message(null);
   enterMarkup();
   ensureDetector().catch((e) => toast(`Не удалось загрузить нейросеть: ${e.message}`, true));
@@ -214,6 +221,7 @@ async function openFile(file: File): Promise<void> {
 
 // ---------------------------------------------------------------- источник: камера
 async function openCamera(): Promise<void> {
+  if (!account.uid) return;
   if (!navigator.mediaDevices?.getUserMedia) {
     toast("Камера недоступна: браузер не даёт доступ к ней на этой странице.", true);
     return;
@@ -231,6 +239,7 @@ async function openCamera(): Promise<void> {
       return;
     }
   }
+  if (!account.uid) { closeSource(); return; }
   enterMarkup();
   void fillCheckCameras();
   ensureDetector().catch((e) => toast(`Не удалось загрузить нейросеть: ${e.message}`, true));
@@ -268,6 +277,7 @@ async function fillCheckCameras(): Promise<void> {
   field.hidden = cams.length < 2;
 }
 checkCameraSelect.addEventListener("change", async () => {
+  if (!account.uid) return;
   const id = checkCameraSelect.value;
   try {
     localStorage.setItem(CHECK_CAM_KEY, id);
@@ -285,6 +295,7 @@ checkCameraSelect.addEventListener("change", async () => {
       return;
     }
   }
+  if (!account.uid) { closeSource(); return; }
   enterMarkup();
   void fillCheckCameras();
 });
@@ -296,8 +307,10 @@ navigator.mediaDevices?.addEventListener?.("devicechange", () => {
 
 /** IP-камера для проверки: окно поиска и подключения, затем разметка. */
 async function openIpForCheck(): Promise<void> {
+  if (!account.uid) return;
   const r = await chooseIpCamera();
   if (!r) return;
+  if (!account.uid) { r.source.close(); return; }
   saveIpCamera(r.cfg);
   closeSource();
   source = { kind: "live", live: r.source };
@@ -555,6 +568,7 @@ function assignNumbers(session: Session, t: number, boxes: OverlayBox[]): void {
 }
 
 async function startAnalysis(): Promise<void> {
+  if (!account.uid) return;
   if (!source || running) return;
   save();
   let det: Detector;
@@ -883,6 +897,7 @@ accountBtn.addEventListener("click", () => {
   fillProfileForm();
   accountDialog.showModal();
 });
+$("#guest-login").addEventListener("click", () => accountBtn.click());
 
 async function authAction(fn: () => Promise<void>, okText?: string): Promise<void> {
   const email = $<HTMLInputElement>("#auth-email").value;
@@ -935,8 +950,8 @@ $("#btn-profile-save").addEventListener("click", () => {
 account.subscribe((st) => {
   const u = st.user;
   accountBtn.classList.toggle("signed", !!u);
-  $("#account-label").textContent = "Профиль";
-  accountBtn.title = u ? `Профиль · ${st.profile.point || u.email || ""}` : "Профиль · вход не выполнен";
+  $("#account-label").textContent = u ? "Профиль" : "Вход и регистрация";
+  accountBtn.title = u ? `Профиль · ${st.profile.point || u.email || ""}` : "Войти или зарегистрироваться";
   accountBtn.querySelector(".avatar")!.textContent = u?.email?.[0] ?? "";
   $("#auth-signed-out").hidden = !!u;
   $("#auth-signed-in").hidden = !u;
@@ -1314,7 +1329,7 @@ function onPilotStatus(s: PilotStatus): void {
 }
 
 async function startPilot(resume = false): Promise<void> {
-  if (pilot) return;
+  if (!account.uid || pilot) return;
   save();
   const cfg = buildConfig();
   const entrance = markup.entranceEnabled ? markup.entrance : null;
@@ -1474,6 +1489,10 @@ $("#btn-stats-refresh").addEventListener("click", refreshStats);
 // ================================================================ вкладки
 
 function switchTab(tab: Tab): void {
+  if (!account.uid && tab !== "guest" && tab !== "help" && tab !== "about") {
+    accountBtn.click();
+    return;
+  }
   if (tab === currentTab) return;
   if (tab === "check" && (pilot || multi?.model.running)) {
     toast("Идёт мониторинг: камеры заняты. Остановите мониторинг, чтобы проверять видео.", true);
@@ -1483,6 +1502,7 @@ function switchTab(tab: Tab): void {
     stopRequested = true; // проверка видео прерывается при уходе
   }
   currentTab = tab;
+  $("#guest-welcome").hidden = tab !== "guest";
   abTrack("screen_view", { screen: tab });
   document.querySelectorAll<HTMLButtonElement>(".tab").forEach((b) =>
     b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"),
@@ -1538,6 +1558,24 @@ function switchTab(tab: Tab): void {
 }
 document.querySelectorAll<HTMLButtonElement>(".tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab as Tab)));
 
+let wasSignedIn = false;
+account.subscribe(() => {
+  const signedIn = !!account.uid;
+  document.body.classList.toggle("signed-out", !signedIn);
+  if (signedIn && currentTab === "guest") switchTab("monitoring");
+  if (!signedIn && wasSignedIn) {
+    for (const d of document.querySelectorAll<HTMLDialogElement>("dialog[open]:not(#account-dialog)")) d.close();
+    if (pilot) {
+      void pilot.stop();
+      pilot = null;
+    }
+    switchTab("guest");
+    if (multi?.model.running) void multi.model.stop();
+    exitKiosk();
+  }
+  wasSignedIn = signedIn;
+});
+
 // ================================================================ Mantis Агент
 // Если страницу отдаёт агент (программа на этом компьютере), показываем его настройки в панели пилота.
 interface AgentInfo {
@@ -1590,12 +1628,11 @@ interface AgentInfo {
 
 // Пилот шёл до перезагрузки страницы — продолжаем сам
 (async function resumePilot() {
+  await account.whenReady();
+  if (!account.uid) return;
   if (multi) {
-    // пункт «Анализ» скрыт из меню — приложение открывается на мониторинге
-    switchTab("monitoring");
     if (!MultiPilot.wasActive) return;
     switchTab("monitoring");
-    await account.whenReady();
     await multi.resume();
     return;
   }
@@ -1607,7 +1644,6 @@ interface AgentInfo {
   }
   if (!flag) return;
   switchTab("monitoring");
-  await account.whenReady();
   void startPilot(true);
 })();
 

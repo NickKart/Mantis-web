@@ -119,6 +119,7 @@ export class Core {
     this.account.subscribe((st) => {
       const uid = st.user?.uid ?? null;
       if (uid && uid !== lastUid) void this.pullSettings(uid);
+      if (!uid && lastUid && this.pilot.running) void this.stopCounting();
       lastUid = uid;
     });
     window.addEventListener("beforeunload", (e) => {
@@ -225,6 +226,7 @@ export class Core {
 
   // ---------------------------------------------------------------- подсчёт
   async startCounting(): Promise<void> {
+    if (!this.account.uid) return;
     if (!this.pilot.channels.length) {
       this.toast("Сначала добавьте камеру в «Настройке камеры»", true);
       return;
@@ -242,6 +244,7 @@ export class Core {
   async resume(): Promise<boolean> {
     if (!MultiPilot.wasActive || !this.pilot.channels.length) return false;
     await this.account.whenReady();
+    if (!this.account.uid) return false;
     await this.startCounting();
     this.toast("Подсчёт продолжен после перезагрузки страницы");
     return true;
@@ -254,7 +257,7 @@ export class Core {
 
   // ---------------------------------------------------------------- запись фрагмента
   startRecording(): void {
-    if (this.recording) return;
+    if (!this.account.uid || this.recording) return;
     if (!this.pilot.running) {
       this.toast("Запись идёт во время подсчёта – сначала запустите подсчёт", true);
       return;
