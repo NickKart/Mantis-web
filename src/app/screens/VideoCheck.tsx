@@ -23,9 +23,9 @@ interface Frame {
 type Phase = "pick" | "markup" | "run" | "done";
 
 const KEY = "mantis.video.markup.v2";
-function loadSaved(): { markup: Markup; direction: ShowcaseDirection; fps: number } {
+function loadSaved(readOnly = false): { markup: Markup; direction: ShowcaseDirection; fps: number } {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    const s = readOnly ? null : JSON.parse(localStorage.getItem(KEY) ?? "null");
     if (s?.markup?.zone?.length === 4) return s;
   } catch {
     /* нет */
@@ -44,7 +44,7 @@ function seekTo(v: HTMLVideoElement, t: number): Promise<void> {
   });
 }
 
-export function VideoCheck() {
+export function VideoCheck(p: { readOnly?: boolean }) {
   const c = useCore();
   const [access, setAccess] = useState<"loading" | "allowed" | "denied" | "error">("loading");
   const mounted = useRef(false);
@@ -62,12 +62,13 @@ export function VideoCheck() {
     }
   };
   useEffect(() => {
+    if (p.readOnly) return;
     mounted.current = true;
     void verifyAccess();
     return () => { mounted.current = false; };
   }, []);
 
-  if (access === "allowed") return <VideoCheckWorkspace verifyAccess={verifyAccess} />;
+  if (p.readOnly || access === "allowed") return <VideoCheckWorkspace readOnly={p.readOnly} verifyAccess={verifyAccess} />;
   return (
     <main class="main">
       <header class="page-head">
@@ -85,15 +86,15 @@ export function VideoCheck() {
   );
 }
 
-function VideoCheckWorkspace(p: { verifyAccess: () => Promise<boolean> }) {
+function VideoCheckWorkspace(p: { verifyAccess: () => Promise<boolean>; readOnly?: boolean }) {
   const c = useCore();
-  const saved = useRef(loadSaved());
+  const [saved] = useState(() => loadSaved(p.readOnly));
   const [phase, setPhase] = useState<Phase>("pick");
   const [file, setFile] = useState<File | null>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
-  const [m, setM] = useState<Markup>(saved.current.markup);
-  const [dir, setDir] = useState<ShowcaseDirection>(saved.current.direction);
-  const [fps, setFps] = useState(saved.current.fps);
+  const [m, setM] = useState<Markup>(saved.markup);
+  const [dir, setDir] = useState<ShowcaseDirection>(saved.direction);
+  const [fps, setFps] = useState(saved.fps);
   const [active, setActive] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [stat, setStat] = useState("");
@@ -132,6 +133,7 @@ function VideoCheckWorkspace(p: { verifyAccess: () => Promise<boolean> }) {
   }, [phase, m, active, video]);
 
   const open = async (f: File) => {
+    if (p.readOnly) return;
     if (!f.type.startsWith("video/") && !/\.(mov|mp4|m4v|webm|mkv|avi)$/i.test(f.name)) return c.toast("Это не похоже на видео. Выберите файл MP4, MOV или WebM.", true);
     if (!(await p.verifyAccess())) return;
     stopReq.current = false;
@@ -316,6 +318,7 @@ function VideoCheckWorkspace(p: { verifyAccess: () => Promise<boolean> }) {
             <div class="setup-intro">
               <h1>Проверка на видеофайле</h1>
               <p class="lead">Перетащите ролик с телефона или камеры – Mantis разберёт его так же, как живую камеру: сколько прошло мимо, заинтересовалсяо, посмотрело, зашло и вернулось. Видео никуда не отправляется.</p>
+              {p.readOnly && <p class="sub">{VIDEO_CHECK_REQUIREMENTS}</p>}
             </div>
             <label class={`drop ${drag ? "over" : ""}`}
               onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
@@ -324,7 +327,7 @@ function VideoCheckWorkspace(p: { verifyAccess: () => Promise<boolean> }) {
               <b>Перетащите видео сюда или выберите файл</b>
               <span class="sub">MP4, MOV или WebM · лучше 20–60 секунд, камера неподвижна</span>
               <input type="file" accept="video/*,.mov,.mp4,.m4v,.webm" class="sr-only" onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void open(f); }} />
-              <span class="btn primary lg">Выбрать видео</span>
+              {p.readOnly ? <button class="btn primary lg" type="button" disabled>Выбрать видео</button> : <span class="btn primary lg">Выбрать видео</span>}
             </label>
           </>
         )}

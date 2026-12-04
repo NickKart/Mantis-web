@@ -5,7 +5,7 @@ import { type CameraRef, mountPlanEditor } from "./twin/editors";
 import { TwinModel } from "./twin/model";
 import { paintPlan, personColor } from "./twin/paint";
 import {
-  type CameraMark, type TwinPerson, type TwinPlan, averageDwell, cameraColor, cameraMark, fmtDuration, fmtM, insideShop, peopleWord, rayInside, zoneColor,
+  type CameraMark, type TwinPerson, type TwinPlan, averageDwell, cameraColor, cameraMark, defaultPlan, fmtDuration, fmtM, insideShop, peopleWord, rayInside, zoneColor,
 } from "./twin/plan";
 import { saveRecording } from "./twin/store";
 import { layerChips, loadLayers } from "./twin/view";
@@ -58,7 +58,7 @@ function button(text: string, cls: string, onClick: () => void, title?: string):
 }
 
 export interface DemoView {
-  show(): void;
+  show(readOnly?: boolean): void;
   hide(): void;
   /** Демо идёт (прохожие ходят). */
   isRunning(): boolean;
@@ -356,9 +356,18 @@ export function mountDemo(root: HTMLElement, deps: {
         counts: { passed: model.stats.people, slowed: counted.slowed.size, looked: counted.looked.size, entered: counted.entered.size },
       };
     },
-    show() {
-      visible = true;
+    show(readOnly = false) {
       root.hidden = false;
+      if (readOnly) {
+        visible = false;
+        resetRun();
+        runRoot.hidden = true;
+        planRoot.hidden = false;
+        for (const [v, radio] of radios) radio.checked = v === "plan";
+        mountPlanEditor(planRoot, { plan: defaultPlan(), background: null, cameras: [] }, () => {});
+        return;
+      }
+      visible = true;
       if (needCopy) {
         needCopy = false;
         void fromLive().then(() => apply());

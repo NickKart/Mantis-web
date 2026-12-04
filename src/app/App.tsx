@@ -6,7 +6,7 @@ import { listRecordings, type RecordingMeta } from "../twin/store";
 import { abTrack } from "../../ab/client";
 import { type ReturnKind, takePaymentReturn } from "./billing";
 import { core } from "./core";
-import { GuestPreview, type PreviewSection } from "./GuestPreview";
+import { GuestLock, GuestNotice } from "./GuestLock";
 import { Subscription } from "./Subscription";
 import { onboarding } from "./progress";
 import {
@@ -32,13 +32,6 @@ const MENU: { screen: Screen; label: string; Icon: typeof IcStart; color: string
 export const TITLES: Record<Screen, string> = {
   start: "Как начать работать", live: "Live", setup: "Настройка камеры", analytics: "Аналитика", compare: "Дополнительная аналитика", records: "Записи",
 };
-
-function previewSection(screen: Screen, param: string): PreviewSection {
-  if (screen !== "setup") return screen;
-  if (param === "video" || param === "plan") return param;
-  if (param === "new" || param.endsWith("/source")) return "source";
-  return "setup";
-}
 
 export function App() {
   const route = useRoute();
@@ -81,23 +74,30 @@ export function App() {
     };
   }, []);
 
+  const screens = (
+    <>
+      {screen === "start" && <Onboarding readOnly={!signedIn} />}
+      {screen === "live" && <Live readOnly={!signedIn} />}
+      {screen === "setup" && <Setup param={param} readOnly={!signedIn} />}
+      {screen === "analytics" && <Analytics readOnly={!signedIn} />}
+      {screen === "compare" && <Compare param={param} readOnly={!signedIn} />}
+      {screen === "records" && <Records param={param} readOnly={!signedIn} />}
+    </>
+  );
   return (
     <div class="app">
       <Sidebar screen={screen} open={menuOpen} onToggle={() => setMenuOpen((v) => !v)} onSearch={() => setPalette(true)} onProfile={() => setProfile(true)} />
-      {signedIn ? (
-        <>
-          {screen === "start" && <Onboarding />}
-          {screen === "live" && <Live />}
-          {screen === "setup" && <Setup param={param} />}
-          {screen === "analytics" && <Analytics />}
-          {screen === "compare" && <Compare param={param} />}
-          {screen === "records" && <Records param={param} />}
-          {palette && <Palette onClose={() => setPalette(false)} onProfile={() => setProfile(true)} />}
-          <AskHost />
-        </>
-      ) : (
-        <GuestPreview className="main" section={previewSection(screen, param)} onLogin={() => setProfile(true)} />
+      {signedIn ? screens : (
+        <div class="guest-content">
+          <GuestNotice onLogin={() => setProfile(true)} />
+          {screen === "setup" && <nav class="guest-sections" aria-label="Экраны настройки камеры">
+            <a href="#/setup">Камеры</a><a href="#/setup/new">Источник</a><a href="#/setup/plan">План точки</a><a href="#/setup/video">Проверка на видеофайле</a>
+          </nav>}
+          <GuestLock>{screens}</GuestLock>
+        </div>
       )}
+      {signedIn && palette && <Palette onClose={() => setPalette(false)} onProfile={() => setProfile(true)} />}
+      {signedIn && <AskHost />}
       {profile && <ProfileModal returned={paymentReturn} onClose={() => setProfile(false)} />}
       <Toasts />
     </div>

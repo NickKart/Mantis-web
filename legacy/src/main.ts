@@ -7,7 +7,7 @@ import "./styles.css";
 import { h, render } from "preact";
 import { abInit, abTrack } from "../../ab/client";
 import { VIDEO_CHECK_REQUIREMENTS, billing, takePaymentReturn } from "../../src/app/billing";
-import { GuestPreview, type PreviewSection } from "../../src/app/GuestPreview";
+import { GuestNotice, blockGuestAction } from "../../src/app/GuestLock";
 import { openSubscription } from "./ui/subscription";
 
 import { type AnalyticsEvent } from "./engine/analytics";
@@ -20,7 +20,7 @@ import {
 } from "./ui/draw";
 import { type ReportContext, eventTitle, exportEvents, exportSummary, exportTracks, fmtTime, pct, renderReport } from "./ui/report";
 import { Account } from "./cloud/account";
-import { currentUser, friendlyError, loadCameraHours, loadDevices, resetPassword, signIn, signOut, signUp } from "./cloud/firebase";
+import { currentUser, defaultProfile, friendlyError, loadCameraHours, loadDevices, resetPassword, signIn, signOut, signUp } from "./cloud/firebase";
 import { PILOT_FLAG, PilotRunner, type PilotStatus, listCameras } from "./pilot/runner";
 import { type HourStat, addHours, emptyHour, hourKey } from "./pilot/hours";
 import type { Metric } from "./pilot/business";
@@ -1467,19 +1467,20 @@ function statsDays(): number {
 }
 
 function renderStatsView(): void {
+  const signedIn = !!account.uid;
   renderMetricChips($("#stats-metric"), statsMetric, (m) => {
     statsMetric = m;
     renderStatsView();
   });
-  renderDevices($("#devices"), devicesCache);
-  renderCameraTable($("#stats-cameras"), cameraSeries(), statsDays());
+  renderDevices($("#devices"), signedIn ? devicesCache : []);
+  renderCameraTable($("#stats-cameras"), signedIn ? cameraSeries() : [], statsDays());
   renderStats($("#stats-body"), $("#stats-sub"), {
-    hours: account.hours.hours,
-    profile: account.state.profile,
+    hours: signedIn ? account.hours.hours : {},
+    profile: signedIn ? account.state.profile : defaultProfile(),
     days: statsDays(),
     metric: statsMetric,
     signedIn: !!account.state.user,
-    devices: devicesCache,
+    devices: signedIn ? devicesCache : [],
   });
 }
 
@@ -1508,28 +1509,16 @@ $("#btn-stats-refresh").addEventListener("click", refreshStats);
 
 // ================================================================ вкладки
 
-const GUEST_TABS: Partial<Record<Tab, { section: PreviewSection; title?: string }>> = {
-  guest: { section: "start" }, check: { section: "video", title: "Анализ" },
-  monitoring: { section: "live", title: "Мониторинг" }, stats: { section: "analytics", title: "Статистика" },
-  records: { section: "records" }, sites: { section: "sites" }, demo: { section: "demo" },
-};
-let guestTab: Tab = "guest";
-function showGuestPreview(tab: Tab): void {
-  const preview = GUEST_TABS[tab];
-  if (!preview) return;
-  guestTab = tab;
-  render(h(GuestPreview, { ...preview, onLogin: () => accountBtn.click() }), $("#guest-welcome"));
-  document.querySelectorAll<HTMLButtonElement>(".tab").forEach((b) =>
-    b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"),
-  );
+const workspace = $("#workspace");
+for (const type of ["click", "auxclick", "contextmenu", "pointerdown", "dragover", "drop", "change", "input", "submit"]) {
+  workspace.addEventListener(type, (e) => { if (!account.uid) blockGuestAction(e); }, true);
 }
+workspace.addEventListener("keydown", (e) => {
+  if (!account.uid && (e.key === "Enter" || e.key === " ")) blockGuestAction(e);
+}, true);
+render(h(GuestNotice, { onLogin: () => accountBtn.click() }), $("#guest-welcome"));
 
 function switchTab(tab: Tab): void {
-  if (!account.uid && tab !== "guest" && GUEST_TABS[tab]) {
-    switchTab("guest");
-    showGuestPreview(tab);
-    return;
-  }
   if (tab === currentTab) return;
   if (tab === "check" && (pilot || multi?.model.running)) {
     toast("Идёт мониторинг: камеры заняты. Остановите мониторинг, чтобы проверять видео.", true);
@@ -1539,8 +1528,7 @@ function switchTab(tab: Tab): void {
     stopRequested = true; // проверка видео прерывается при уходе
   }
   currentTab = tab;
-  $("#guest-welcome").hidden = tab !== "guest";
-  if (tab === "guest") showGuestPreview("guest");
+
   abTrack("screen_view", { screen: tab });
   document.querySelectorAll<HTMLButtonElement>(".tab").forEach((b) =>
     b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"),
@@ -1557,9 +1545,9 @@ function switchTab(tab: Tab): void {
     if (!pilot) closeSource();
     layoutEl.hidden = true;
     statsEl.hidden = true;
-    if (tab === "monitoring") monitoring.show();
-    if (tab === "records") records.show();
-    if (tab === "demo") demo.show();
+    if (tab === "monitoring") monitoring.show(!account.uid);
+    if (tab === "records") records.show(!account.uid);
+    if (tab === "demo") demo.show(!account.uid);
     if (tab === "sites") sites.show();
     return;
   }
@@ -1567,7 +1555,7 @@ function switchTab(tab: Tab): void {
   statsEl.hidden = tab !== "stats";
   if (tab === "stats") {
     renderStatsView();
-    void refreshStats();
+    if (account.uid) void refreshStats();
     return;
   }
   const newMode: Mode = "check";
@@ -1597,23 +1585,30 @@ function switchTab(tab: Tab): void {
 document.querySelectorAll<HTMLButtonElement>(".tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab as Tab)));
 
 let wasSignedIn = false;
-showGuestPreview("guest");
 account.subscribe(() => {
   const signedIn = !!account.uid;
+  const signedInBefore = wasSignedIn;
+  // Переключение на статистику может синхронно уведомить подписчиков Account.
+  wasSignedIn = signedIn;
+  $("#guest-welcome").hidden = signedIn;
+  $<HTMLFieldSetElement>("#workspace").disabled = !signedIn;
+  workspace.classList.toggle("guest-lock", !signedIn);
   $(".tab[data-tab=check]").hidden = signedIn;
   $<HTMLButtonElement>("#btn-subscription").disabled = !signedIn;
-  if (signedIn && currentTab === "guest") switchTab(guestTab === "guest" ? "monitoring" : guestTab);
-  if (!signedIn && wasSignedIn) {
-    for (const d of document.querySelectorAll<HTMLDialogElement>("dialog[open]:not(#account-dialog)")) d.close();
-    if (pilot) {
-      void pilot.stop();
-      pilot = null;
+  if (signedIn !== signedInBefore || currentTab === "guest") {
+    const tab = currentTab === "guest" ? "monitoring" : currentTab;
+    if (!signedIn && signedInBefore) {
+      for (const d of document.querySelectorAll<HTMLDialogElement>("dialog[open]:not(#account-dialog)")) d.close();
+      if (pilot) {
+        void pilot.stop();
+        pilot = null;
+      }
+      if (multi?.model.running) void multi.model.stop();
+      exitKiosk();
     }
     switchTab("guest");
-    if (multi?.model.running) void multi.model.stop();
-    exitKiosk();
+    switchTab(tab);
   }
-  wasSignedIn = signedIn;
 });
 
 // ================================================================ Mantis Агент

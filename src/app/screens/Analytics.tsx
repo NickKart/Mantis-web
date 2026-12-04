@@ -1,5 +1,6 @@
 // Аналитика: воронка витрины за период, изменение к прошлому периоду, по часам и дням недели, главное, выручка, касса.
 import { abTrack } from "../../../ab/client";
+import { defaultProfile } from "../../cloud/firebase";
 import { useMemo, useState } from "preact/hooks";
 import type { Showcase } from "../core";
 import { addDays, dayKey, num, parseDay, pct, rub } from "../format";
@@ -13,9 +14,9 @@ import { Modal, Seg, go, useCore } from "../ui";
 const RAMP = ["var(--r1)", "var(--r2)", "var(--r3)", "var(--r4)"];
 const PERIOD_KEY = "mantis.analytics.period";
 
-export function Analytics() {
+export function Analytics(p: { readOnly?: boolean }) {
   const c = useCore();
-  const [kind, setKind] = useState<Period["kind"]>(() => (localStorage.getItem(PERIOD_KEY) as Period["kind"]) || "7");
+  const [kind, setKind] = useState<Period["kind"]>(() => p.readOnly ? "7" : (localStorage.getItem(PERIOD_KEY) as Period["kind"]) || "7");
   const [custom, setCustom] = useState<{ from: string; to: string }>(() => ({ from: dayKey(addDays(new Date(), -13)), to: dayKey(new Date()) }));
   const [pickPeriod, setPickPeriod] = useState(false);
   const [showcases, setShowcases] = useState(false);
@@ -23,10 +24,12 @@ export function Analytics() {
   const [demo, setDemo] = useState(false);
   const [checksDraft, setChecksDraft] = useState<string | null>(null);
 
-  const hasData = Object.values(c.account.hours.hours).some((h) => h.people > 0 || h.seconds > 0);
+  const source = p.readOnly ? null : c.account.hours.hours;
+  const hasData = !!source && Object.values(source).some((h) => h.people > 0 || h.seconds > 0);
   const useDemo = demo;
-  const hours = useMemo(() => (useDemo ? demoHours() : c.account.hours.hours), [useDemo, c.account.hours.hours, Object.keys(c.account.hours.hours).length]);
-  const scList: Showcase[] = useDemo ? demoShowcases() : c.settings.showcases;
+  const hours = useMemo(() => (useDemo ? demoHours() : source ?? {}), [useDemo, source, Object.keys(source ?? {}).length]);
+  const profile = p.readOnly ? defaultProfile() : c.account.state.profile;
+  const scList: Showcase[] = p.readOnly ? [] : useDemo ? demoShowcases() : c.settings.showcases;
   const period = periodOf(kind, custom);
   const prevP = previousPeriod(period);
   const rows = rowsIn(hours, period.from, period.to);
@@ -41,10 +44,10 @@ export function Analytics() {
   const shares = wd.map((w) => w.share).filter((x): x is number => x !== null);
   const [minS, maxS] = [Math.min(...shares), Math.max(...shares)];
   const ins = insights({ rows, total, prev, period, showcases: scList, hours });
-  const rev = revenue(total, c.account.state.profile);
+  const rev = revenue(total, profile);
   const sc = showcaseAt(scList, addDays(period.to, -1));
   const pKey = periodKey(period);
-  const checks = c.settings.checks[pKey];
+  const checks = p.readOnly ? undefined : c.settings.checks[pKey];
   const retDelta = prev ? deltaOf(total.returned, total.seconds, prev.returned, prev.seconds) : null;
   const observed = daysObserved(rows);
 
@@ -58,7 +61,7 @@ export function Analytics() {
     }
   };
 
-  if (!hasData && !demo) {
+  if (!p.readOnly && !hasData && !useDemo) {
     return (
       <main class="main">
         <AnalyticsHead period={period} kind={kind} setPeriod={setPeriod} sc={null} onShowcases={() => setShowcases(true)} />
@@ -80,7 +83,7 @@ export function Analytics() {
       <AnalyticsHead period={period} kind={kind} setPeriod={setPeriod} sc={sc} onShowcases={() => setShowcases(true)} demo={useDemo} onExitDemo={() => setDemo(false)} />
       <div class="print-only print-title">
         <b>Mantis · отчёт по витрине</b>
-        <span>{c.account.state.profile.point || c.account.state.profile.name || ""} · {periodTitle(period)} · {new Date().toLocaleDateString("ru-RU")}</span>
+        <span>{profile.point || profile.name || ""} · {periodTitle(period)} · {new Date().toLocaleDateString("ru-RU")}</span>
       </div>
 
       <section class="card" aria-labelledby="funnel-h" style={{ gap: "20px" }}>

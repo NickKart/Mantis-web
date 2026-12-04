@@ -1,6 +1,7 @@
 // Live: что происходит у витрины прямо сейчас – кадр с рамками или люди на плане, счётчики за сегодня, камеры.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { channelShort, channelTitle } from "../../multi/channel";
+import { emptyHour } from "../../pilot/hours";
 import type { PlanLayers } from "../../twin/paint";
 import { core } from "../core";
 import { hhmmss, mmss, num, plural, timeHM } from "../format";
@@ -17,24 +18,27 @@ const loadLayers = (): PlanLayers => {
   }
 };
 
-export function Live() {
+export function Live(props: { readOnly?: boolean }) {
   const c = useCore();
   useTick(1000);
-  const [tab, setTab] = useState<"camera" | "scheme">(() => (localStorage.getItem("mantis.live.tab") === "scheme" ? "scheme" : "camera"));
-  const [layers, setLayers] = useState<PlanLayers>(loadLayers);
+  const [tab, setTab] = useState<"camera" | "scheme">(() => (!props.readOnly && localStorage.getItem("mantis.live.tab") === "scheme" ? "scheme" : "camera"));
+  const [layers, setLayers] = useState<PlanLayers>(() => props.readOnly ? { heat: true, trails: true, zones: false, cameras: true, speed: false } : loadLayers());
   const [camId, setCamId] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
   const viewRef = useRef<HTMLElement>(null);
   const p = c.pilot;
-  const chs = p.channels;
+  const chs = props.readOnly ? [] : p.channels;
+  const running = !props.readOnly && p.running;
   const cam = chs.find((ch) => ch.id === camId) ?? chs[0] ?? null;
 
   // пока экран открыт и подсчёт не идёт – показываем картинку камер
   useEffect(() => {
+    if (props.readOnly) return;
     p.setPreview(true);
     return () => p.setPreview(false);
   }, []);
   useEffect(() => {
+    if (props.readOnly) return;
     try {
       localStorage.setItem("mantis.live.tab", tab);
       localStorage.setItem(LAYERS_KEY, JSON.stringify(layers));
@@ -43,7 +47,7 @@ export function Live() {
     }
   }, [tab, layers]);
 
-  const today = c.today();
+  const today = props.readOnly ? emptyHour() : c.today();
   const nowAtShowcase = chs.reduce((a, ch) => a + (ch.isCounting && ch.last ? ch.last.boxes.filter((b) => b.inZone).length : 0), 0);
   const base = today.people || 1;
   const todayRows: [string, number, string][] = [
@@ -54,9 +58,9 @@ export function Live() {
     ["Вернулись", today.returned, "#C2410C"],
   ];
   const isScheme = tab === "scheme";
-  const sinceText = p.running && p.startedAt
+  const sinceText = running && p.startedAt
     ? `Подсчёт идёт с ${timeHM(new Date(p.startedAt))} · ${hhmmss((Date.now() - p.startedAt) / 1000)}`
-    : p.startedAt ? "Подсчёт остановлен" : "Подсчёт не запущен";
+    : !props.readOnly && p.startedAt ? "Подсчёт остановлен" : "Подсчёт не запущен";
   const calibrated = chs.filter((ch) => core.twin.plan.calibrations[ch.id]).length;
 
   const fullscreen = async () => {
@@ -81,7 +85,7 @@ export function Live() {
         </div>
       </header>
 
-      {!chs.length ? (
+      {!chs.length && !props.readOnly ? (
         <section class="card empty-card">
           <h2>Камер пока нет</h2>
           <p class="lead">Добавьте камеру и разметьте кадр – после этого здесь появится подсчёт в реальном времени.</p>
@@ -135,7 +139,7 @@ export function Live() {
                     <span><span class="lg-dot" style={{ background: "#1E4A73" }} />зашёл</span>
                   </div>
                 </>
-              ) : cam && (
+              ) : cam ? (
                 <>
                   <div class="frame live-frame" style={{ aspectRatio: cam.width && cam.height ? `${cam.width} / ${cam.height}` : "16 / 9" }}>
                     <CameraCanvas id={cam.id} />
@@ -151,24 +155,24 @@ export function Live() {
                     <span><span class="lg-box" style={{ borderColor: "#EF4444" }} />остановился у витрины</span>
                   </div>
                 </>
-              )}
+              ) : <div class="frame live-frame" style={{ aspectRatio: "16 / 9" }}><div class="msg">Здесь появится изображение с камеры</div></div>}
 
               <div class="live-actions no-print">
-                {c.recording ? (
+                {!props.readOnly && c.recording ? (
                   <button class="btn" onClick={() => setNaming(true)}><span class="rec-dot blink" />Остановить запись · {mmss(c.recordingSeconds)}</button>
                 ) : (
-                  <button class="btn" disabled={!p.running} title={p.running ? "Сохранить фрагмент в «Записи» – только точки на плане, без видео" : "Запись идёт во время подсчёта"}
+                  <button class="btn" disabled={!running} title={running ? "Сохранить фрагмент в «Записи» – только точки на плане, без видео" : "Запись идёт во время подсчёта"}
                     onClick={() => c.startRecording()}><span class="rec-dot" />Записать фрагмент</button>
                 )}
                 <button class="btn" onClick={fullscreen}><IcFull size={16} />На весь экран</button>
-                {p.running ? (
+                {running ? (
                   <button class="btn primary" onClick={() => void c.stopCounting()}><span class="stop-sq" />Остановить</button>
                 ) : (
                   <button class="btn primary" onClick={() => void c.startCounting()}><span class="play-tri" />Запустить подсчёт</button>
                 )}
               </div>
-              {p.channels.some((ch) => ch.state === "recovering") && (
-                <p class="s13" style={{ color: "var(--warn)" }}>{p.channels.filter((ch) => ch.state === "recovering").map((ch) => `${ch.title}: ${ch.message}`).join(" · ")}</p>
+              {chs.some((ch) => ch.state === "recovering") && (
+                <p class="s13" style={{ color: "var(--warn)" }}>{chs.filter((ch) => ch.state === "recovering").map((ch) => `${ch.title}: ${ch.message}`).join(" · ")}</p>
               )}
             </section>
 
@@ -176,10 +180,10 @@ export function Live() {
               <section class="card p20" aria-labelledby="now-h" style={{ gap: "16px" }}>
                 <div class="card-head" style={{ justifyContent: "space-between" }}>
                   <h2 id="now-h">Сейчас</h2>
-                  <span class="small muted">{p.running ? "обновляется каждую секунду" : "подсчёт не идёт"}</span>
+                  <span class="small muted">{running ? "обновляется каждую секунду" : "подсчёт не идёт"}</span>
                 </div>
                 <div class="now-big">
-                  <span>{p.running ? nowAtShowcase : "–"}</span>
+                  <span>{running ? nowAtShowcase : "–"}</span>
                   <span>{plural(nowAtShowcase, "человек", "человека", "человек")} у витрины</span>
                 </div>
                 <div class="today-list">
@@ -198,7 +202,7 @@ export function Live() {
                 <div class="card-head center" style={{ justifyContent: "space-between" }}>
                   <h2 id="cams-h">Камеры</h2>
                   <label class="check">
-                    <input type="checkbox" checked={c.settings.blurCams} onChange={(e) => c.updateSettings({ blurCams: (e.target as HTMLInputElement).checked })} />Скрывать видео
+                    <input type="checkbox" checked={!props.readOnly && c.settings.blurCams} onChange={(e) => c.updateSettings({ blurCams: (e.target as HTMLInputElement).checked })} />Скрывать видео
                   </label>
                 </div>
                 <div class="cam-tiles">

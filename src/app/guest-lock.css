@@ -1,0 +1,9 @@
+.guest-content { flex: 999 1 560px; min-width: 0; }
+.guest-content > .guest-notice { margin: 16px 16px 0; }
+.guest-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent-soft); }
+.guest-notice p { margin: 0; }
+.guest-sections { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 14px 16px; }
+fieldset.guest-lock, fieldset#workspace { display: contents; }
+.guest-lock :is(a, label, [role="button"], [contenteditable]) { pointer-events: none; }
+.guest-lock :is(button:disabled, input:disabled, select:disabled, textarea:disabled) { cursor: not-allowed; }
+.guest-lock .drop { cursor: not-allowed; opacity: .7; }

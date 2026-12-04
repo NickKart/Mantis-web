@@ -60,16 +60,16 @@ function customOpt(key: string): PeriodOpt | null {
   return { key, title: "Свой период", sub: rangeLabel(from, addDays(to, -1)), from, to };
 }
 
-export function Compare(p: { param: string }) {
+export function Compare(p: { param: string; readOnly?: boolean }) {
   const c = useCore();
-  const saved = c.settings.comparisons.find((x) => x.id === p.param);
-  const [mode, setMode] = useState<Mode>(saved?.mode ?? (p.param === "period" ? "period" : "rec"));
+  const saved = p.readOnly ? undefined : c.settings.comparisons.find((x) => x.id === p.param);
+  const [mode, setMode] = useState<Mode>(saved?.mode ?? (p.readOnly || p.param === "period" ? "period" : "rec"));
   const [recs, setRecs] = useState<RecordingMeta[] | null>(null);
   const [a, setA] = useState<string>(saved?.a ?? "");
   const [b, setB] = useState<string>(saved?.b ?? "");
   const [open, setOpen] = useState<"a" | "b" | null>(null);
   const [customFor, setCustomFor] = useState<"a" | "b" | null>(null);
-  useEffect(() => void listRecordings().then(setRecs), []);
+  useEffect(() => { if (!p.readOnly) void listRecordings().then(setRecs); }, []);
   useEffect(() => {
     if (saved) {
       setMode(saved.mode);
@@ -78,7 +78,8 @@ export function Compare(p: { param: string }) {
     }
   }, [p.param]);
 
-  const popts = useMemo(() => periodOptions(c.settings.showcases), [c.settings.showcases]);
+  const showcases = p.readOnly ? null : c.settings.showcases;
+  const popts = useMemo(() => periodOptions(showcases ?? []), [showcases]);
   // значения по умолчанию
   useEffect(() => {
     if (mode === "rec" && recs && (!recs.some((r) => r.id === a) || !recs.some((r) => r.id === b))) {
@@ -112,7 +113,7 @@ export function Compare(p: { param: string }) {
   } else {
     const pa = findPeriod(a), pb = findPeriod(b);
     const meas = (o: PeriodOpt): Measure => {
-      const h: HourStat = sum(rowsIn(c.account.hours.hours, o.from, o.to));
+      const h: HourStat = sum(rowsIn(p.readOnly ? {} : c.account.hours.hours, o.from, o.to));
       return { passed: h.people, slowed: h.slowed, looked: h.looked, returned: h.returned, entered: h.entered, seconds: h.seconds };
     };
     if (pa) [sideA, mA] = [{ ...pa, sub: `${pa.sub}` }, meas(pa)];
@@ -215,7 +216,7 @@ export function Compare(p: { param: string }) {
       </header>
       <div class="print-only print-title"><b>Mantis · A/B-сравнение витрины</b><span>{subtitle} · {new Date().toLocaleDateString("ru-RU")}</span></div>
 
-      {c.settings.comparisons.length > 0 && (
+      {!p.readOnly && c.settings.comparisons.length > 0 && (
         <div class="saved-cmp no-print">
           <span class="small muted">Сохранённые:</span>
           {c.settings.comparisons.slice(0, 6).map((s) => (

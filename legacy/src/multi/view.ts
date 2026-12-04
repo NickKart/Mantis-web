@@ -33,7 +33,7 @@ export interface MultiDeps {
 
 export interface MultiView {
   readonly model: MultiPilot;
-  show(): void;
+  show(readOnly?: boolean): void;
   hide(): void;
   /** Пилот шёл до перезапуска приложения — продолжить. */
   resume(): Promise<void>;
@@ -182,7 +182,7 @@ export function mountMulti(root: HTMLElement, deps: MultiDeps): MultiView {
     (() => {
       const ol = el("ol", "intro-steps");
       for (const t of [
-        "Войдите в аккаунт Mantis («Профиль» в меню слева) — иначе статистика останется только на этом компьютере.",
+        "Войдите в аккаунт Mantis, чтобы подключить камеры и открыть статистику.",
         "Добавьте камеры и разметьте кадр каждой: зона витрины, линия прохода, вход.",
         isDesktop
           ? "Нажмите «Запустить мониторинг». Окно можно свернуть или закрыть в трей — подсчёт продолжится."
@@ -497,6 +497,7 @@ export function mountMulti(root: HTMLElement, deps: MultiDeps): MultiView {
   }
 
   function update(): void {
+    if (root.classList.contains("multi-readonly")) return;
     if (model.channels.map((c) => c.id).join("|") !== tileOrder) rebuildTiles();
     const has = model.channels.length > 0;
     empty.hidden = has;
@@ -783,9 +784,21 @@ export function mountMulti(root: HTMLElement, deps: MultiDeps): MultiView {
 
   return {
     model,
-    show() {
-      visible = true;
+    show(readOnly = false) {
+      root.classList.toggle("multi-readonly", readOnly);
       root.hidden = false;
+      if (readOnly) {
+        visible = false;
+        grid.hidden = bindBox.hidden = today.hidden = true;
+        gridSeg.hidden = btnAdd.hidden = btnFull.hidden = true;
+        empty.hidden = btnStart.hidden = false;
+        btnStart.textContent = "Запустить мониторинг";
+        stateBox.dataset.state = "stopped";
+        stateText.textContent = "Мониторинг не запущен";
+        metaText.textContent = "";
+        return;
+      }
+      visible = true;
       if (!model.running) model.setPreview(true);
       update();
     },

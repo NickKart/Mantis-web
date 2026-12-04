@@ -20,7 +20,7 @@ const EXAMPLES = [
   { brand: "TP-Link VIGI / Tapo", url: "rtsp://192.168.1.100:554/stream2" },
 ];
 
-export function SourceStep(p: { config: ChannelConfig | null; onNext: (src: { kind: "webcam" | "ip"; deviceId: string; ip: IpCameraConfig | null; label: string }) => void }) {
+export function SourceStep(p: { config: ChannelConfig | null; readOnly?: boolean; onNext: (src: { kind: "webcam" | "ip"; deviceId: string; ip: IpCameraConfig | null; label: string }) => void }) {
   const [kind, setKind] = useState<Kind>(p.config?.kind ?? "webcam");
   const c = useCore();
   return (
@@ -42,23 +42,24 @@ export function SourceStep(p: { config: ChannelConfig | null; onNext: (src: { ki
           </button>
         ))}
       </div>
-      {kind === "webcam" && <WebcamPick config={p.config} onNext={p.onNext} />}
+      {kind === "webcam" && <WebcamPick readOnly={p.readOnly} config={p.config} onNext={p.onNext} />}
       {kind === "ip" && <IpPick config={p.config} onNext={p.onNext} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- камера компьютера / USB
-function WebcamPick(p: { config: ChannelConfig | null; onNext: SourceStepNext }) {
+function WebcamPick(p: { config: ChannelConfig | null; onNext: SourceStepNext; readOnly?: boolean }) {
   const [cams, setCams] = useState<MediaDeviceInfo[]>([]);
   const [sel, setSel] = useState<string>(p.config?.kind === "webcam" ? p.config.deviceId : "");
   const [err, setErr] = useState<string | null>(null);
   const [live, setLive] = useState<LiveSource | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const owners = core.pilot.webcamOwners(p.config?.id ?? null);
+  const owners = p.readOnly ? new Map<string, string>() : core.pilot.webcamOwners(p.config?.id ?? null);
 
   // предпросмотр выбранной камеры (камеру пилота на время закрываем)
   useEffect(() => {
+    if (p.readOnly) return;
     let src: LiveSource | null = null;
     let gone = false;
     const own = p.config ? core.pilot.channels.find((c) => c.id === p.config!.id) : null;
@@ -103,7 +104,7 @@ function WebcamPick(p: { config: ChannelConfig | null; onNext: SourceStepNext })
         </div>
         <div class="frame" style={{ aspectRatio: live ? `${live.width} / ${live.height}` : "16 / 9" }}>
           <div ref={box} class="src-video-box" />
-          {!live && <div class="msg">{err ?? "Подключаю камеру…"}</div>}
+          {!live && <div class="msg">{p.readOnly ? "Предпросмотр камеры доступен после входа" : err ?? "Подключаю камеру…"}</div>}
         </div>
       </section>
       <aside class="setup-panel">

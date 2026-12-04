@@ -1,5 +1,6 @@
 // «Как начать работать»: четыре шага по реальному состоянию и что появится в аналитике.
 import { num } from "../format";
+import { emptyHour } from "../../pilot/hours";
 import { IcArrow, IcCam, IcCheck, IcFunnel, IcLive, IcUser } from "../icons";
 import { MIN_PEOPLE, onboarding } from "../progress";
 import { Bar, type Screen, go, useCore } from "../ui";
@@ -23,11 +24,11 @@ const STEPS: { title: string; time: string; cta: string; doneText: string; text:
   },
 ];
 
-export function Onboarding() {
+export function Onboarding(p: { readOnly?: boolean }) {
   const c = useCore();
-  const ob = onboarding();
+  const ob = p.readOnly ? { done: [false, false, false, false], next: 0, people: 0 } : onboarding();
   const all = ob.next >= 4;
-  const today = c.today();
+  const today = p.readOnly ? emptyHour() : c.today();
   const counting = ob.done[2];
   const doneCount = ob.done.filter(Boolean).length;
   const preview: [string, number, string, string][] = [

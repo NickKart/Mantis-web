@@ -20,7 +20,7 @@ export const recStats = (m: RecordingMeta) => {
 };
 export { recWhen };
 
-export function Records(p: { param: string }) {
+export function Records(p: { param: string; readOnly?: boolean }) {
   const c = useCore();
   const [list, setList] = useState<RecordingMeta[] | null>(null);
   const [rec, setRec] = useState<LoadedRec | null>(null);
@@ -33,7 +33,7 @@ export function Records(p: { param: string }) {
   const heat = useRef(new HeatCursor());
 
   const reload = async () => setList(await listRecordings());
-  useEffect(() => void reload(), []);
+  useEffect(() => { if (!p.readOnly) void reload(); }, []);
 
   const selId = p.param || list?.[0]?.id || "";
   useEffect(() => {
@@ -155,7 +155,7 @@ export function Records(p: { param: string }) {
         <div class="row" style={{ alignItems: "flex-start" }}>
           <section class="card p20 rec-player" aria-labelledby="player-h">
             <div class="card-head">
-              <h2 id="player-h">{rec?.meta.name ?? "…"}</h2>
+              <h2 id="player-h">{rec?.meta.name ?? (p.readOnly ? "Проигрыватель записей" : "…")}</h2>
               {rec && <span class="sub">{recWhen(rec.meta)} · {rec.meta.source === "video" ? "видео" : `камера ${recCams(rec.meta)}`} · схема</span>}
               {rec && (
                 <span class="right" style={{ display: "flex", gap: "4px" }}>

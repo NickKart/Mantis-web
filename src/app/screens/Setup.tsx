@@ -5,7 +5,7 @@ import type { Pt } from "../../engine/geometry";
 import type { ShowcaseDirection } from "../../engine/headpose";
 import { type Channel, type ChannelConfig, channelColorIndex, channelShort, channelTitle, newChannelConfig } from "../../multi/channel";
 import { BEHAVIOR_HINTS, BEHAVIOR_TITLES, type DetectionFilter, LEVEL_HINTS, LEVEL_TITLES, normalizeFilter } from "../../multi/filter";
-import { CAMERA_COLORS, calibrationValid, floorPointsUntouched } from "../../twin/plan";
+import { CAMERA_COLORS, calibrationValid, defaultPlan, floorPointsUntouched } from "../../twin/plan";
 import { mountPlanEditor, openCalibration, type StillFrame } from "../../twin/editors";
 import { FULL_FRAME, type Markup, VERTICAL_LINE } from "../../ui/draw";
 import { core } from "../core";
@@ -21,8 +21,14 @@ import { VideoCheck } from "./VideoCheck";
 type Step = "source" | "markup" | "check" | "plan";
 const STEPS: [Step, string][] = [["source", "Источник"], ["markup", "Разметка кадра"], ["check", "Проверка"], ["plan", "На план"]];
 
-export function Setup(p: { param: string }) {
+export function Setup(p: { param: string; readOnly?: boolean }) {
   const c = useCore();
+  if (p.readOnly) {
+    if (p.param === "video") return <VideoCheck readOnly />;
+    if (p.param === "plan") return <PlanPage readOnly />;
+    if (p.param === "new" || p.param.endsWith("/source")) return <Wizard channel={null} step="source" readOnly />;
+    return <SetupHome readOnly />;
+  }
   const [id, sub] = p.param.split("/");
   if (p.param === "video") return <VideoCheck key={c.account.uid} />;
   if (p.param === "plan") return <PlanPage />;
@@ -38,10 +44,11 @@ export function Setup(p: { param: string }) {
 }
 
 // ---------------------------------------------------------------- список камер
-function SetupHome() {
+function SetupHome(p: { readOnly?: boolean }) {
   const c = useCore();
-  const chs = c.pilot.channels;
+  const chs = p.readOnly ? [] : c.pilot.channels;
   useEffect(() => {
+    if (p.readOnly) return;
     c.pilot.setPreview(true);
     return () => c.pilot.setPreview(false);
   }, []);
@@ -138,12 +145,12 @@ function CamFrame(p: { ch: Channel; markup?: Markup; boxes?: boolean }) {
 }
 
 // ---------------------------------------------------------------- мастер
-function Wizard(p: { channel: Channel | null; step: Step }) {
+function Wizard(p: { channel: Channel | null; step: Step; readOnly?: boolean }) {
   const c = useCore();
   const ch = p.channel;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
-  const short = ch ? channelShort(ch.config) : `К${c.pilot.channels.length + 1}`;
+  const short = ch ? channelShort(ch.config) : `К${p.readOnly ? 1 : c.pilot.channels.length + 1}`;
   const stepIdx = STEPS.findIndex(([s]) => s === p.step);
 
   const saveName = () => {
@@ -203,7 +210,7 @@ function Wizard(p: { channel: Channel | null; step: Step }) {
           ))}
         </ol>
       </header>
-      {p.step === "source" && <SourceStep config={ch?.config ?? null} onNext={(s) => void onSource(s)} />}
+      {p.step === "source" && <SourceStep readOnly={p.readOnly} config={ch?.config ?? null} onNext={(s) => void onSource(s)} />}
       {ch && p.step === "markup" && <MarkupStep ch={ch} />}
       {ch && p.step === "check" && <CheckStep ch={ch} />}
       {ch && p.step === "plan" && <PlanStep ch={ch} />}
@@ -674,13 +681,17 @@ function PlanStep(p: { ch: Channel }) {
 }
 
 // ---------------------------------------------------------------- план точки
-function PlanPage() {
+function PlanPage(p: { readOnly?: boolean }) {
   const c = useCore();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
     el.replaceChildren();
+    if (p.readOnly) {
+      mountPlanEditor(el, { plan: defaultPlan(), background: null, cameras: [] }, () => {});
+      return;
+    }
     const cams = c.pilot.channels.map((ch, i) => ({ id: ch.id, name: channelShort(ch.config), colorIndex: channelColorIndex(ch.config, i) }));
     mountPlanEditor(el, { plan: c.twin.plan, background: c.twin.background, cameras: cams }, (r) => {
       void c.twin.savePlan(r.plan, r.background).then(() => c.emit());
@@ -691,7 +702,7 @@ function PlanPage() {
       <header class="focus-head">
         <button class="btn icon" aria-label="Закрыть" style={{ width: "40px", height: "40px" }} onClick={() => go("setup")}><IcClose size={18} width={2} color="#2370B4" /></button>
         <div class="focus-title"><span>Настройка камеры</span><span class="dot-sep">·</span><span>План точки</span></div>
-        <span class="sub right" style={{ marginLeft: "auto" }}>Изменения сохраняются сами</span>
+        {!p.readOnly && <span class="sub right" style={{ marginLeft: "auto" }}>Изменения сохраняются сами</span>}
       </header>
       <div class="setup-body">
         <div class="setup-intro">

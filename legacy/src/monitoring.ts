@@ -17,7 +17,7 @@ const STEPS: [MonitoringStep, string, HelpTopic][] = [
 const STEP_KEY = "monitoring.step";
 
 export interface MonitoringView {
-  show(): void;
+  show(readOnly?: boolean): void;
   hide(): void;
   go(step: MonitoringStep): void;
 }
@@ -134,9 +134,19 @@ export function mountMonitoring(o: {
   }
 
   return {
-    show() {
-      visible = true;
+    show(readOnly = false) {
       o.head.parentElement!.hidden = false;
+      if (readOnly) {
+        visible = false;
+        for (const [v, input] of radios) input.checked = v === "cameras";
+        helpSlot.replaceChildren();
+        status.dataset.state = "off";
+        status.textContent = "Мониторинг не запущен";
+        o.planRoot.hidden = true;
+        multi.show(true);
+        return;
+      }
+      visible = true;
       if (pilot.running) step = "monitor";
       apply();
     },

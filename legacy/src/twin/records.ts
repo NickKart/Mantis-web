@@ -9,7 +9,7 @@ import { type RecordingMeta, SOURCE_TITLES, blobImage, deleteRecording, listReco
 import { layerChips, loadLayers } from "./view";
 
 export interface RecordsView {
-  show(): void;
+  show(readOnly?: boolean): void;
   hide(): void;
   reload(): void;
 }
@@ -32,6 +32,7 @@ const ICON: Record<string, string> = { video: "▶", live: "●", demo: "✦" };
 
 export function mountRecords(root: HTMLElement): RecordsView {
   let visible = false;
+  let readOnly = true;
   let items: RecordingMeta[] = [];
   let selectedId: string | null = null;
   const listBox = el("aside", "rec-list");
@@ -198,11 +199,13 @@ export function mountRecords(root: HTMLElement): RecordsView {
     closePlayer();
     playerBox.replaceChildren(el("p", "empty", "Загружаю запись…"));
     const r = await loadRecording(meta.id).catch(() => null);
-    if (selectedId !== meta.id) return;
+    if (readOnly || selectedId !== meta.id) return;
     if (!r) {
       playerBox.replaceChildren(el("p", "empty", "Запись не открылась"));
       return;
     }
+    const background = await blobImage(r.background);
+    if (readOnly || selectedId !== meta.id) { background?.close(); return; }
     const tl = new Timeline(r.data.plan, r.data.frames);
     let video: HTMLVideoElement | null = null, url: string | null = null;
     if (r.video) {
@@ -214,7 +217,7 @@ export function mountRecords(root: HTMLElement): RecordsView {
       video.preload = "auto";
     }
     player = {
-      meta, tl, plan: r.data.plan, background: await blobImage(r.background),
+      meta, tl, plan: r.data.plan, background,
       marks: r.data.cameras.flatMap((c) => {
         const cal = r.data.plan.calibrations[c.id];
         const m = cal ? cameraMark(c.name, c.colorIndex, cal, r.data.plan) : null;
@@ -294,7 +297,9 @@ export function mountRecords(root: HTMLElement): RecordsView {
   }
 
   function reload(): void {
+    if (readOnly) return;
     void listRecordings().then((list) => {
+      if (readOnly) return;
       items = list;
       if (selectedId && !items.some((m) => m.id === selectedId)) {
         selectedId = null;
@@ -309,15 +314,31 @@ export function mountRecords(root: HTMLElement): RecordsView {
   }
 
   return {
-    show() {
+    show(locked = false) {
+      readOnly = locked;
       visible = true;
       root.hidden = false;
+      if (readOnly) {
+        items = [];
+        selectedId = null;
+        closePlayer();
+        renderList();
+        canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+        headBox.replaceChildren(el("h2", undefined, "Проигрыватель записей"));
+        tNow.textContent = tDur.textContent = "0:00";
+        seek.value = "0";
+        vidWin.body.replaceChildren();
+        playBtn.setAttribute("aria-label", "Воспроизвести");
+        playerBox.replaceChildren(headBox, area, transport);
+        return;
+      }
       reload();
       sync();
       draw();
     },
     hide() {
       visible = false;
+      readOnly = true;
       root.hidden = true;
       player?.video?.pause();
       if (player) player.playing = false;
