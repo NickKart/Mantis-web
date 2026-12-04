@@ -22,6 +22,7 @@ export function Subscription(p: { returned?: ReturnKind | null; toast: (text: st
   const [saveCard, setSaveCard] = useState(true);
   const plan = planForCameras(cameras);
   const t = TARIFFS[plan];
+  const free = t.month === 0;
 
   const load = async () => {
     try {
@@ -68,11 +69,11 @@ export function Subscription(p: { returned?: ReturnKind | null; toast: (text: st
     if (period === "year" && t.year == null) setPeriod("month");
   }, [plan]);
 
-  const sel = { plan, cameras, period };
+  const sel = { plan, cameras, period: t.year === null ? "month" as const : period };
   const amount = paymentAmount(sel);
   const acc = st?.account;
   const now = st?.now ?? Date.now();
-  const trialOk = !!acc && !acc.trialUsed && t.trial && !(acc.paidUntil && acc.paidUntil > now);
+  const trialOk = !!acc && !acc.trialUsed && t.trial && !(acc.plan && TARIFFS[acc.plan].month > 0 && acc.paidUntil && acc.paidUntil > now);
   const autopay = !!st?.autopay;
   const trialNeedsCard = autopay && !acc?.card;
   const monthly = paymentAmount({ plan, cameras, period: "month" });
@@ -90,6 +91,7 @@ export function Subscription(p: { returned?: ReturnKind | null; toast: (text: st
   };
 
   const pay = () => run(async () => {
+    if (free) return;
     abTrack("payment_start", { kind: "pay", plan, cameras, period });
     const r = await billing.pay(sel, autopay && !acc?.card && saveCard);
     location.href = r.url;
@@ -137,9 +139,10 @@ export function Subscription(p: { returned?: ReturnKind | null; toast: (text: st
           return (
             <button key={id} type="button" role="radio" aria-checked={plan === id} class="plan" onClick={() => pickPlan(id)}>
               <span class="plan-name">{x.name}</span>
-              <span class="plan-price">{rub(x.month)}<small> за камеру в месяц</small></span>
-              {x.year != null && <span class="plan-year">{rub(x.year)} при оплате за год</span>}
+              <span class="plan-price">{x.month === 0 ? "Бесплатно" : <>{rub(x.month)}<small> за камеру в месяц</small></>}</span>
+              {x.year != null && <span class="plan-year">{rub(x.year)} за камеру в месяц при оплате за год</span>}
               <span class="plan-range">{rangeText(x)}{x.trial ? ` · ${TRIAL_DAYS} дней бесплатно` : ""}</span>
+              <span class="small muted">{x.equipment}</span>
               <ul>{x.features.map((f) => <li key={f}>{f}</li>)}</ul>
             </button>
           );
@@ -159,29 +162,29 @@ export function Subscription(p: { returned?: ReturnKind | null; toast: (text: st
             <button type="button" class="btn icon" aria-label="Больше камер" disabled={cameras >= MAX_CAMERAS} onClick={() => setCameras(cameras + 1)}>+</button>
           </div>
         </div>
-        <div class="field">
+        {!free && <div class="field">
           <span class="label">Оплата</span>
           <div class="seg">
             <button type="button" aria-pressed={period === "month"} onClick={() => setPeriod("month")}>За месяц</button>
             <button type="button" aria-pressed={period === "year"} disabled={t.year == null} title={t.year == null ? `У тарифа «${t.name}» нет оплаты за год` : undefined}
               onClick={() => setPeriod("year")}>За год{t.year != null ? ` −${Math.round((1 - t.year / t.month) * 100)}%` : ""}</button>
           </div>
-        </div>
+        </div>}
       </div>
 
-      <div class="sub-total">
+      {free ? <p class="small muted">«Старт» не требует оплаты или привязки карты. Выбор в списке не меняет действующую подписку.</p> : <div class="sub-total">
         <div>
           <div class="sub-sum">{rub(amount)}</div>
           <div class="small muted">
-            «{t.name}»: {rub(period === "year" ? t.year! : t.month)} × {cams(cameras)}{period === "year" ? " × 12 месяцев" : " × 1 месяц"}
+            «{t.name}»: {rub(sel.period === "year" ? t.year! : t.month)} × {cams(cameras)}{sel.period === "year" ? " × 12 месяцев" : " × 1 месяц"}
           </div>
         </div>
         <span class="sub-actions">
           {trialOk && <button class="btn lg" disabled={busy} onClick={() => void trial()}>{trialNeedsCard ? `${TRIAL_DAYS} дней бесплатно – привязать карту` : `${TRIAL_DAYS} дней бесплатно`}</button>}
           <button class="btn lg solid" disabled={busy || !acc} onClick={() => void pay()}>Оплатить {rub(amount)}</button>
         </span>
-      </div>
-      {autopay && !acc?.card && (
+      </div>}
+      {!free && autopay && !acc?.card && (
         <label class="sub-check">
           <input type="checkbox" checked={saveCard} onChange={(e) => setSaveCard((e.target as HTMLInputElement).checked)} />
           <span class="small">Сохранить карту и продлевать подписку с неё, если на балансе не хватает</span>
@@ -195,10 +198,10 @@ export function Subscription(p: { returned?: ReturnKind | null; toast: (text: st
         </p>
       )}
       {err && <p class="error-text">{err}</p>}
-      <p class="small muted">
+      {!free && <p class="small muted">
         Оплата через ЮKassa: карта, СБП, SberPay. Деньги зачисляются на баланс, подписка продлевается каждый месяц списанием с баланса
         {autopay ? ", а если на балансе не хватает – с сохранённой карты" : ""}. Новый тариф или число камер начнут действовать со следующего списания.
-      </p>
+      </p>}
 
       {st && st.ledger.length > 0 && (
         <details class="ledger">
@@ -222,9 +225,11 @@ export function Subscription(p: { returned?: ReturnKind | null; toast: (text: st
 
 function StatusCard(p: { st: BillingStatus; onRenew: (on: boolean) => void; onBind: () => void; onUnbind: () => void; busy: boolean }) {
   const { account: a, next, now } = p.st;
-  const t = a.plan ? TARIFFS[a.plan] : null;
-  const live = a.paidUntil != null && a.paidUntil > now;
-  const badge = a.status === "trial" && live ? { cls: "trial", text: `Пробный период до ${dateText(a.paidUntil!)}` }
+  const t = TARIFFS[a.plan ?? "start"];
+  const free = t.month === 0;
+  const live = !free && a.paidUntil != null && a.paidUntil > now;
+  const badge = free ? { cls: "ok", text: "Бесплатно" }
+    : a.status === "trial" && live ? { cls: "trial", text: `Пробный период до ${dateText(a.paidUntil!)}` }
     : live ? { cls: "ok", text: `Оплачено до ${dateText(a.paidUntil!)}` }
       : a.paidUntil ? { cls: "off", text: `Закончилась ${dateText(a.paidUntil)}` }
         : { cls: "none", text: "Не оформлена" };
@@ -232,7 +237,7 @@ function StatusCard(p: { st: BillingStatus; onRenew: (on: boolean) => void; onBi
     <div class="sub-card">
       <div class="sub-top">
         <div class="sub-plan">
-          <b>{t ? `${t.name} · ${cams(a.cameras)}` : "Тариф не выбран"}</b>
+          <b>{t.name} · {cams(free ? 1 : a.cameras)}</b>
           <span class={`badge-${badge.cls}`}>{badge.text}</span>
         </div>
         <div class="sub-balance">
@@ -240,7 +245,7 @@ function StatusCard(p: { st: BillingStatus; onRenew: (on: boolean) => void; onBi
           <b>{rub(a.balance)}</b>
         </div>
       </div>
-      {t && (
+      {!free && (
         <div class="sub-next">
           <span class="small">
             {!a.autoRenew ? "Автопродление выключено – после окончания срока подписка остановится."
@@ -259,12 +264,12 @@ function StatusCard(p: { st: BillingStatus; onRenew: (on: boolean) => void; onBi
           </label>
         </div>
       )}
-      {a.autopayError && <p class="sub-warn">{a.autopayError}</p>}
-      {(a.card || p.st.autopay) && (
+      {!free && a.autopayError && <p class="sub-warn">{a.autopayError}</p>}
+      {(a.card || (!free && p.st.autopay)) && (
         <div class="sub-cardrow">
           {a.card ? (
             <>
-              <span class="small"><b>{a.card.title}</b> – {a.autoRenew ? "продлеваем с неё, если на балансе не хватает" : "сохранена, автопродление выключено"}</span>
+              <span class="small"><b>{a.card.title}</b> – {free ? "сохранена, списаний за «Старт» нет" : a.autoRenew ? "продлеваем с неё, если на балансе не хватает" : "сохранена, автопродление выключено"}</span>
               <button class="btn ghost" disabled={p.busy} onClick={p.onUnbind}>Отвязать</button>
             </>
           ) : (

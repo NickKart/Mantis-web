@@ -14,6 +14,7 @@ export default handler(["POST"], async (req) => {
   const err = checkSelection(sel);
   if (err) throw new HttpError(400, err);
   const amount = paymentAmount(sel);
+  if (amount === 0) throw new HttpError(400, "Тариф «Старт» бесплатный и не требует оплаты");
   const description = describeSelection(sel);
   const p = await createPayment({
     amount,

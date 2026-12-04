@@ -1,5 +1,5 @@
 // Тарифы Mantis и расчёт списаний. Общий код для сервера (api/*) и интерфейса (src/app).
-// Цены – с rcmit.ru/mantis (ноябрь 2026): за одну камеру в месяц, в копейках.
+// Цены – с https://rcmit.ru/mantis/: за одну камеру в месяц, в копейках.
 // Без зависимостей от Node и браузера, чтобы считать одинаково везде и проверять тестами.
 
 export type PlanId = "start" | "vitrina" | "set";
@@ -15,21 +15,25 @@ export interface Tariff {
   minCameras: number;
   maxCameras: number;
   trial: boolean;
+  equipment: string;
   features: string[];
 }
 
 export const TARIFFS: Record<PlanId, Tariff> = {
   start: {
-    id: "start", name: "Старт", month: 190_00, year: null, minCameras: 1, maxCameras: 1, trial: true,
-    features: ["1 камера: телефон, USB или IP", "Аналитика", "PDF-отчёт с отметкой «Сделано в Mantis»"],
+    id: "start", name: "Старт", month: 0, year: null, minCameras: 1, maxCameras: 1, trial: false,
+    equipment: "Телефон, встроенная или USB-камера компьютера",
+    features: ["Аналитика", "Отчёт в PDF с меткой «Сделано в Мантис»"],
   },
   vitrina: {
     id: "vitrina", name: "Витрина", month: 450_00, year: 400_00, minCameras: 2, maxCameras: 4, trial: true,
-    features: ["2–4 камеры", "Аналитика и дополнительная аналитика", "PDF-отчёт без отметки"],
+    equipment: "Телефон, встроенная, USB- или IP-камера",
+    features: ["Аналитика", "Расширенная аналитика", "Отчёт в PDF без метки"],
   },
   set: {
     id: "set", name: "Сеть", month: 500_00, year: 450_00, minCameras: 5, maxCameras: 100, trial: false,
-    features: ["От 5 камер", "Сравнение точек, конверсия по чекам", "Интеграция с 1С и кассой, API"],
+    equipment: "Компьютер с USB- или IP-камерой",
+    features: ["Аналитика", "Расширенная аналитика", "Сравнение точек", "Конверсия по чекам", "Интеграция с 1С и кассами", "API"],
   },
 };
 
@@ -164,6 +168,7 @@ export interface Entry {
 export function applyCharges(acc: Account, now: number): { account: Account; entries: Entry[] } {
   const a = { ...acc };
   const entries: Entry[] = [];
+  if (a.plan && TARIFFS[a.plan].month === 0) return { account: a, entries };
   for (let i = 0; i < 24; i++) {
     if (a.paidUntil != null && a.paidUntil > now) break;
     if (!a.plan) {
@@ -214,11 +219,11 @@ export function applyTopup(
   return { account: r.account, entries: [top, ...r.entries] };
 }
 
-/** Начать пробный период: 7 дней без списания, один раз на аккаунт, только Старт и Витрина. */
+/** Начать пробный период: 7 дней без списания, один раз на аккаунт, только «Витрина». */
 export function startTrial(acc: Account, plan: PlanId, cameras: number, now: number): { account: Account; entry: Entry } | string {
   if (acc.trialUsed) return "Пробный период уже был";
-  if (acc.paidUntil != null && acc.paidUntil > now) return "Подписка уже действует";
   if (!TARIFFS[plan].trial) return `У тарифа «${TARIFFS[plan].name}» нет пробного периода`;
+  if (acc.plan && TARIFFS[acc.plan].month > 0 && acc.paidUntil != null && acc.paidUntil > now) return "Подписка уже действует";
   const err = checkSelection({ plan, cameras, period: "month" });
   if (err) return err;
   const to = now + TRIAL_DAYS * 24 * 3600_000;
@@ -231,7 +236,7 @@ export function startTrial(acc: Account, plan: PlanId, cameras: number, now: num
 
 /** Следующее списание: когда, сколько, хватает ли баланса и сколько возьмём с карты. */
 export function nextCharge(acc: Account, now: number): { at: number; amount: number; enough: boolean; fromCard: number } | null {
-  if (!acc.plan || !acc.autoRenew) return null;
+  if (!acc.plan || TARIFFS[acc.plan].month === 0 || !acc.autoRenew) return null;
   const at = acc.paidUntil != null && acc.paidUntil > now ? acc.paidUntil : now;
   const amount = monthlyCharge(acc.plan, acc.cameras, acc.annualUntil != null && at < acc.annualUntil);
   const enough = acc.balance >= amount;
@@ -246,7 +251,7 @@ export function nextCharge(acc: Account, now: number): { at: number; amount: num
  * не оплатит сам. Минимум 1 ₽ – меньше ЮKassa не принимает.
  */
 export function autopayAmount(acc: Account, now: number): number | null {
-  if (!acc.card || !acc.plan || !acc.autoRenew || acc.paidUntil == null) return null;
+  if (!acc.card || !acc.plan || TARIFFS[acc.plan].month === 0 || !acc.autoRenew || acc.paidUntil == null) return null;
   if (acc.paidUntil > now || now - acc.paidUntil > GRACE_MS) return null;
   const cost = monthlyCharge(acc.plan, acc.cameras, acc.annualUntil != null && acc.paidUntil < acc.annualUntil);
   if (acc.balance >= cost) return null;

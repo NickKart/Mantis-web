@@ -346,7 +346,7 @@ export async function chargeAllDue(): Promise<{ checked: number; renewed: number
   let renewed = 0;
   let failed = 0;
   for (const d of snap.docs) {
-    if (d.get("autoRenew") === false || !d.get("plan")) continue;
+    if (d.get("autoRenew") === false || !d.get("plan") || d.get("plan") === "start") continue;
     try {
       const before = (d.get("paidUntil") as Timestamp).toMillis();
       const a = await renew(d.id);

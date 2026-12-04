@@ -393,7 +393,7 @@ export async function ledger(uid: string, limit = 20): Promise<LedgerItem[]> {
 /** Ежедневное продление: все счета, у которых срок подписки наступил (с баланса, при нехватке – с карты). */
 export async function chargeAllDue(): Promise<{ checked: number; renewed: number; failed: number }> {
   const { rows } = await db().query(
-    "SELECT uid, paid_until FROM billing_accounts WHERE paid_until <= now() AND auto_renew AND plan IS NOT NULL ORDER BY paid_until LIMIT 1000",
+    "SELECT uid, paid_until FROM billing_accounts WHERE paid_until <= now() AND auto_renew AND plan IN ('vitrina', 'set') ORDER BY paid_until LIMIT 1000",
   );
   let renewed = 0;
   let failed = 0;
