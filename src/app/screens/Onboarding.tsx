@@ -37,9 +37,10 @@ export function Onboarding(p: { readOnly?: boolean }) {
     ["Посмотрели", today.looked, "var(--r3)", "насколько оформление цепляет"],
     ["Зашли", today.entered, "var(--r4)", "сколько внимания стало визитами"],
   ];
-  const openProfile = () => window.dispatchEvent(new Event("mantis:profile"));
+  const openProfile = (mode: "signin" | "signup" = "signin") => window.dispatchEvent(new CustomEvent("mantis:profile", { detail: { mode } }));
   const start = (i: number) => {
-    if (i === 0) return openProfile();
+    if (p.readOnly && i > 0) return;
+    if (i === 0) return openProfile(p.readOnly ? "signup" : "signin");
     if (i === 2 && !c.pilot.running) void c.startCounting();
     go(STEPS[i].screen, i === 1 && !c.pilot.channels.length ? "new" : "");
   };
@@ -88,7 +89,7 @@ export function Onboarding(p: { readOnly?: boolean }) {
                       : <a href={`#/${s.screen}`}>{i === 1 ? "Изменить" : "Открыть"}</a>}
                   </span>
                 ) : (
-                  <button class="btn primary lg wide" onClick={() => start(i)}>{s.cta}<IcArrow size={16} width={2} /></button>
+                  <button class="btn primary lg wide" disabled={p.readOnly && i > 0} onClick={() => start(i)}>{s.cta}<IcArrow size={16} width={2} /></button>
                 )}
               </div>
             </li>

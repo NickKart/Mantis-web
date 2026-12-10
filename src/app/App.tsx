@@ -39,6 +39,7 @@ export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const [profile, setProfile] = useState(false);
+  const [profileMode, setProfileMode] = useState<AuthMode>("signin");
   const { screen, param } = route;
   useEffect(() => core.account.subscribe(() => {
     setSignedIn(!!core.account.uid);
@@ -66,7 +67,10 @@ export function App() {
       }
     };
     window.addEventListener("keydown", k);
-    const openProfile = () => setProfile(true);
+    const openProfile = (e: Event) => {
+      setProfileMode((e as CustomEvent<{ mode?: AuthMode }>).detail?.mode ?? "signin");
+      setProfile(true);
+    };
     window.addEventListener("mantis:profile", openProfile);
     return () => {
       window.removeEventListener("keydown", k);
@@ -93,19 +97,22 @@ export function App() {
           {screen === "setup" && <nav class="guest-sections" aria-label="Экраны настройки камеры">
             <a href="#/setup">Камеры</a><a href="#/setup/new">Источник</a><a href="#/setup/plan">План точки</a><a href="#/setup/video">Проверка на видеофайле</a>
           </nav>}
-          <GuestLock>{screens}</GuestLock>
+          {screen === "start" ? screens : <GuestLock>{screens}</GuestLock>}
         </div>
       )}
       {signedIn && palette && <Palette onClose={() => setPalette(false)} onProfile={() => setProfile(true)} />}
       {signedIn && <AskHost />}
-      {profile && <ProfileModal returned={paymentReturn} onClose={() => setProfile(false)} />}
+      {profile && <ProfileModal mode={profileMode} returned={paymentReturn} onClose={() => setProfile(false)} />}
       <Toasts />
     </div>
   );
 }
 
 /** Открыть окно профиля из любого экрана. */
-export const openProfile = () => window.dispatchEvent(new Event("mantis:profile"));
+export type AuthMode = "signin" | "signup";
+
+/** Открыть аккаунт; mode: "signup" – сразу форма регистрации. */
+export const openProfile = (mode: AuthMode = "signin") => window.dispatchEvent(new CustomEvent("mantis:profile", { detail: { mode } }));
 
 // ---------------------------------------------------------------- меню
 function Sidebar(p: { screen: Screen; open: boolean; onToggle: () => void; onSearch: () => void; onProfile: () => void }) {
@@ -255,20 +262,27 @@ function Palette(p: { onClose: () => void; onProfile: () => void }) {
 }
 
 // ---------------------------------------------------------------- профиль
-function ProfileModal(p: { onClose: () => void; returned?: ReturnKind | null }) {
+function ProfileModal(p: { onClose: () => void; returned?: ReturnKind | null; mode?: AuthMode }) {
   const c = useCore();
   const st = c.account.state;
   return st.user
     ? <AccountModal email={st.user.email ?? ""} returned={p.returned} onClose={p.onClose} />
-    : <SignInModal onClose={p.onClose} />;
+    : <SignInModal mode={p.mode} onClose={p.onClose} />;
 }
 
-function SignInModal(p: { onClose: () => void }) {
+function SignInModal(p: { onClose: () => void; mode?: AuthMode }) {
   const c = useCore();
+  const signup = p.mode === "signup";
+  const emailRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Окно открывается по кнопке «Зарегистрироваться» из шага 1 – курсор сразу в поле почты.
+  useEffect(() => {
+    if (signup) emailRef.current?.focus();
+  }, [signup]);
 
   const act = async (fn: () => Promise<void>, ok?: string, needPassword = true) => {
     if (!email.includes("@")) return setErr("Введите почту");
@@ -286,20 +300,23 @@ function SignInModal(p: { onClose: () => void }) {
   };
 
   return (
-    <Modal title="Вход в Mantis" onClose={p.onClose}>
-      <p class="lead">Подойдёт тот же аккаунт, что в приложении для iPhone и Mac. После входа откроются настройка камеры, подсчёт и аналитика.</p>
+    <Modal title={signup ? "Регистрация в Mantis" : "Вход в Mantis"} onClose={p.onClose}>
+      <p class="lead">{signup
+        ? "Создайте аккаунт по почте и паролю – и откроются все функции: настройка камеры, подсчёт и аналитика."
+        : "Подойдёт тот же аккаунт, что в приложении для iPhone и Mac. После входа откроются настройка камеры, подсчёт и аналитика."}</p>
       <div class="field"><label for="pf-email">Почта</label>
-        <input id="pf-email" class="input" type="email" autoComplete="email" value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} /></div>
+        <input id="pf-email" ref={emailRef} class="input" type="email" autoComplete="email" value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} /></div>
       <div class="field"><label for="pf-pass">Пароль</label>
-        <input id="pf-pass" class="input" type="password" autoComplete="current-password" value={password}
+        <input id="pf-pass" class="input" type="password" autoComplete={signup ? "new-password" : "current-password"} value={password}
           onInput={(e) => setPassword((e.target as HTMLInputElement).value)}
-          onKeyDown={(e) => e.key === "Enter" && void act(() => signIn(email, password))} /></div>
+          onKeyDown={(e) => e.key === "Enter" && void act(signup ? () => signUp(email, password) : () => signIn(email, password), signup ? "Аккаунт создан" : undefined)} />
+        {signup && <span class="small muted">Минимум 6 символов</span>}</div>
       {err && <p class="error-text">{err}</p>}
       <div class="modal-actions" style={{ justifyContent: "space-between" }}>
         <button class="btn ghost" disabled={busy} onClick={() => void act(() => resetPassword(email), "Письмо для смены пароля отправлено", false)}>Забыли пароль?</button>
         <span style={{ display: "flex", gap: "10px" }}>
-          <button class="btn lg" disabled={busy} onClick={() => void act(() => signUp(email, password), "Аккаунт создан")}>Регистрация</button>
-          <button class="btn lg primary" disabled={busy} onClick={() => void act(() => signIn(email, password))}>Войти</button>
+          <button class={signup ? "btn lg primary" : "btn lg"} disabled={busy} onClick={() => void act(() => signUp(email, password), "Аккаунт создан")}>{signup ? "Зарегистрироваться" : "Регистрация"}</button>
+          <button class={signup ? "btn lg" : "btn lg primary"} disabled={busy} onClick={() => void act(() => signIn(email, password))}>Войти</button>
         </span>
       </div>
     </Modal>

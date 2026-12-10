@@ -100,7 +100,31 @@ def check_auth_transitions(browser, base, legacy=False):
         print(f'{"B" if legacy else "A"}: реальные экраны, блокировка действий и переключение сессии проверены')
 
 
+def check_start_card(browser, base):
+    with browser.new_context() as context:
+        context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+        context.route('**/src/cloud/firebase.ts*', mock_auth)
+        page = context.new_page()
+        page.goto(base + '#/start')
+        page.wait_for_function('typeof window.testAuth === "function"')
+        page.evaluate('window.testAuth(null)')
+        steps = page.get_by_role('list', name='Начало работы').get_by_role('listitem')
+        expect(steps).to_have_count(4)
+        register = steps.nth(0).get_by_role('button', name='Зарегистрироваться', exact=True)
+        expect(register).to_be_enabled(timeout=12000)
+        for i, cta in [(1, 'Настроить камеру'), (2, 'Запустить подсчёт'), (3, 'Открыть аналитику')]:
+            expect(steps.nth(i).get_by_role('button', name=cta, exact=True)).to_be_disabled()
+        expect(steps.nth(0)).to_have_attribute('aria-current', 'step')
+        register.click()
+        dialog = page.get_by_role('dialog', name='Регистрация в Mantis')
+        expect(dialog.get_by_role('button', name='Зарегистрироваться', exact=True)).to_be_visible()
+        expect(dialog.get_by_role('button', name='Войти', exact=True)).to_be_visible()
+        expect(page.locator('#pf-email')).to_be_focused()
+        print('A: шаг 1 активен у гостя, «Зарегистрироваться» открывает форму регистрации, шаги 2–4 закрыты')
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(channel='chrome', headless=True)
+    check_start_card(browser, 'http://127.0.0.1:5187/')
     check_auth_transitions(browser, 'http://127.0.0.1:5187/')
     check_auth_transitions(browser, 'http://127.0.0.1:5188/', legacy=True)
