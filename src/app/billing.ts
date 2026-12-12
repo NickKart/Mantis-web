@@ -52,6 +52,8 @@ export const billing = {
   bindCard: () => call<{ url: string }>("card", { action: "bind" }),
   unbindCard: () => call<{ account: Account }>("card", { action: "unbind" }),
   autoRenew: (on: boolean) => call<{ account: Account }>("autorenew", { on }),
+  /** Перейти на бесплатный тариф без оплаты и карты. */
+  choose: (plan: Selection["plan"]) => call<{ account: Account }>("choose", { plan }),
 };
 
 export type ReturnKind = "payment" | "card";

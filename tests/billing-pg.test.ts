@@ -103,6 +103,20 @@ describe.skipIf(!url)("оплаты в PostgreSQL", () => {
     expect(account.autopayError).toMatch(/Не удалось списать 190 ₽/);
   });
 
+  it("выбор бесплатного «Старта»: срок сбрасывается, баланс на месте, списаний нет", async () => {
+    const future = new Date(Date.now() + 20 * 24 * 3600_000);
+    await client.query(
+      "INSERT INTO billing_accounts (uid, plan, cameras, balance, paid_until, status) VALUES ('u-free-choose', 'vitrina', 3, 120000, $1, 'active')",
+      [future],
+    );
+    const a = await s.setFreePlan("u-free-choose", "start");
+    expect(a).toMatchObject({ plan: "start", cameras: 1, balance: 120000, status: "active", paidUntil: null });
+    expect(await s.ledger("u-free-choose")).toEqual([]);
+    const r = await s.chargeAllDue();
+    expect(r.renewed).toBe(0);
+    expect((await s.getAccount("u-free-choose")).account.balance).toBe(120000);
+  });
+
   it("ежедневное продление: хватает баланса – продлеваем, автопродление выключено – нет", async () => {
     const past = new Date(Date.now() - 3600_000);
     await client.query("INSERT INTO billing_accounts (uid, plan, cameras, balance, paid_until, status) VALUES ('u7', 'vitrina', 2, 120000, $1, 'active')", [past]);

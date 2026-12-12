@@ -16,6 +16,7 @@ import pay from "../api/billing/pay.js";
 import status from "../api/billing/status.js";
 import trial from "../api/billing/trial.js";
 import videoCheckAccess from "../api/billing/video-check-access.js";
+import choose from "../api/billing/choose.js";
 import webhook from "../api/yookassa/webhook.js";
 import { chargeAllDue, closeDb } from "../api/_lib/store-pg.js";
 import { assignHandler, closeAbDb, eventHandler, report, reportHandler, reportText } from "./ab.js";
@@ -30,6 +31,7 @@ const ROUTES: Record<string, Handler> = {
   "/api/billing/status": status,
   "/api/billing/trial": trial,
   "/api/billing/video-check-access": videoCheckAccess,
+  "/api/billing/choose": choose,
   "/api/yookassa/webhook": webhook,
   "/api/ab/assign": assignHandler,
   "/api/ab/event": eventHandler,

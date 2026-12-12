@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { type DocumentData, Timestamp, type Transaction } from "firebase-admin/firestore";
 import {
   type Account, type Card, type Entry, type Period, type PlanId, type Selection, TARIFFS, applyCharges, applyTopup,
-  autopayAmount, autopayAttempt, checkSelection, emptyAccount, isPlan, plural, rub, startTrial,
+  autopayAmount, autopayAttempt, checkSelection, chooseFree, emptyAccount, isPlan, plural, rub, startTrial,
 } from "./tariffs.js";
 import {
   DEAD_CARD, type YkPayment, type YkPaymentMethod, cardTitle, createPayment, createPaymentMethod, getPayment,
@@ -102,6 +102,11 @@ export function setAutoRenew(uid: string, on: boolean): Promise<Account> {
 
 export function unbindCard(uid: string): Promise<Account> {
   return update(uid, (a) => ({ account: { ...a, card: null, autopayError: null }, entries: [] }));
+}
+
+/** Перейти на бесплатный тариф («Старт»): без списаний, карту и баланс не трогаем. */
+export function setFreePlan(uid: string, plan: PlanId): Promise<Account> {
+  return update(uid, (a) => chooseFree(a, plan));
 }
 
 export function beginTrial(uid: string, plan: PlanId, cameras: number, email: string | null): Promise<Account> {

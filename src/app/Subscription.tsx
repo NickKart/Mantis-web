@@ -119,6 +119,12 @@ export function Subscription(p: { returned?: ReturnKind | null; toast: (text: st
     await billing.autoRenew(on);
     await load();
   });
+  const onFree = !!acc && acc.plan === "start";
+  const choose = () => run(async () => {
+    await billing.choose(plan);
+    await load();
+    c.toast(`Тариф «${t.name}» подключён`);
+  });
 
   const pickPlan = (id: PlanId) => {
     const x = TARIFFS[id];
@@ -153,13 +159,13 @@ export function Subscription(p: { returned?: ReturnKind | null; toast: (text: st
         <div class="field">
           <span class="label">Камер</span>
           <div class="stepper">
-            <button type="button" class="btn icon" aria-label="Меньше камер" disabled={cameras <= 1} onClick={() => setCameras(cameras - 1)}>−</button>
-            <input class="input" inputMode="numeric" aria-label="Число камер" value={String(cameras)}
+            <button type="button" class="btn icon" aria-label="Меньше камер" disabled={free || cameras <= 1} onClick={() => setCameras(cameras - 1)}>−</button>
+            <input class="input" inputMode="numeric" aria-label="Число камер" value={String(free ? t.minCameras : cameras)} disabled={free}
               onInput={(e) => {
                 const n = parseInt((e.target as HTMLInputElement).value, 10);
                 if (isFinite(n)) setCameras(Math.max(1, Math.min(MAX_CAMERAS, n)));
               }} />
-            <button type="button" class="btn icon" aria-label="Больше камер" disabled={cameras >= MAX_CAMERAS} onClick={() => setCameras(cameras + 1)}>+</button>
+            <button type="button" class="btn icon" aria-label="Больше камер" disabled={free || cameras >= MAX_CAMERAS} onClick={() => setCameras(cameras + 1)}>+</button>
           </div>
         </div>
         {!free && <div class="field">
@@ -172,7 +178,15 @@ export function Subscription(p: { returned?: ReturnKind | null; toast: (text: st
         </div>}
       </div>
 
-      {free ? <p class="small muted">«Старт» не требует оплаты или привязки карты. Выбор в списке не меняет действующую подписку.</p> : <div class="sub-total">
+      {free ? <div class="sub-total">
+        <div>
+          <div class="sub-sum">Бесплатно</div>
+          <div class="small muted">«{t.name}»: {rangeText(t)}, без оплаты и привязки карты.</div>
+        </div>
+        <span class="sub-actions">
+          <button class="btn lg solid" disabled={busy || !acc || onFree} onClick={() => void choose()}>{onFree ? "Выбран" : "Выбрать"}</button>
+        </span>
+      </div> : <div class="sub-total">
         <div>
           <div class="sub-sum">{rub(amount)}</div>
           <div class="small muted">
@@ -225,10 +239,11 @@ export function Subscription(p: { returned?: ReturnKind | null; toast: (text: st
 
 function StatusCard(p: { st: BillingStatus; onRenew: (on: boolean) => void; onBind: () => void; onUnbind: () => void; busy: boolean }) {
   const { account: a, next, now } = p.st;
-  const t = TARIFFS[a.plan ?? "start"];
-  const free = t.month === 0;
+  const t = a.plan ? TARIFFS[a.plan] : null;
+  const free = !!t && t.month === 0;
   const live = !free && a.paidUntil != null && a.paidUntil > now;
   const badge = free ? { cls: "ok", text: "Бесплатно" }
+    : !t ? { cls: "none", text: "Не выбран" }
     : a.status === "trial" && live ? { cls: "trial", text: `Пробный период до ${dateText(a.paidUntil!)}` }
     : live ? { cls: "ok", text: `Оплачено до ${dateText(a.paidUntil!)}` }
       : a.paidUntil ? { cls: "off", text: `Закончилась ${dateText(a.paidUntil)}` }
@@ -237,7 +252,7 @@ function StatusCard(p: { st: BillingStatus; onRenew: (on: boolean) => void; onBi
     <div class="sub-card">
       <div class="sub-top">
         <div class="sub-plan">
-          <b>{t.name} · {cams(free ? 1 : a.cameras)}</b>
+          <b>{t ? `${t.name} · ${cams(free ? 1 : a.cameras)}` : "Тариф не выбран"}</b>
           <span class={`badge-${badge.cls}`}>{badge.text}</span>
         </div>
         <div class="sub-balance">

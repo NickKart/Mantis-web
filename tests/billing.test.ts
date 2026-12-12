@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  addMonths, applyCharges, applyTopup, autopayAmount, autopayAttempt, checkSelection, emptyAccount, monthlyCharge,
+  addMonths, applyCharges, applyTopup, autopayAmount, autopayAttempt, checkSelection, chooseFree, emptyAccount, monthlyCharge,
   nextCharge, paymentAmount, planForCameras, startTrial,
 } from "../api/_lib/tariffs";
 
@@ -40,6 +40,28 @@ describe("списания", () => {
     expect(nextCharge(a, now)).toBeNull();
     expect(autopayAmount({ ...a, balance: 0 }, now)).toBeNull();
     expect(startTrial(emptyAccount(), "start", 1, now)).toMatch(/нет пробного/);
+  });
+
+  it("переход на «Старт» без оплаты: срок сбрасывается, баланс и карта остаются", () => {
+    const paid = {
+      ...emptyAccount(), plan: "vitrina" as const, cameras: 3, balance: 1200_00, status: "active" as const,
+      paidUntil: now + 20 * 24 * 3600_000, annualUntil: now + 200 * 24 * 3600_000,
+      card: { id: "pm-1", title: "Visa" }, autopayError: "была ошибка",
+    };
+    const r = chooseFree(paid, "start");
+    expect(r.account).toMatchObject({
+      plan: "start", cameras: 1, paidUntil: null, annualUntil: null, status: "active",
+      balance: 1200_00, card: { id: "pm-1", title: "Visa" }, autopayError: null,
+    });
+    expect(r.entries).toEqual([]);
+    expect(nextCharge(r.account, now)).toBeNull();
+    expect(applyCharges(r.account, now + 400 * 24 * 3600_000).account.balance).toBe(1200_00);
+  });
+
+  it("повторный выбор «Старта» ничего не меняет, платный тариф так не подключить", () => {
+    const free = { ...emptyAccount(), plan: "start" as const, cameras: 1, status: "active" as const };
+    expect(chooseFree(free, "start").account).toEqual(free);
+    expect(() => chooseFree(free, "vitrina")).toThrow(/подключается оплатой/);
   });
 
   it("оплата месяца: деньги зачислены и сразу списаны за первый месяц", () => {

@@ -1,6 +1,8 @@
 """Local browser regression: npm run dev -- --port 5187; npm run dev:b -- --port 5188.
 Requires Python Playwright and Google Chrome. No Firebase credentials are used.
 """
+import json
+import re
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -10,6 +12,18 @@ def mock_auth(route):
     body = response.text()
     assert original in body
     body = body.replace(original, 'window.testAuth = cb; cb(null); return () => {};')
+    route.fulfill(response=response, body=body)
+
+
+def mock_auth_signed(route):
+    """Тот же модуль входа, но с постоянным токеном – чтобы вызвать /api/billing/*."""
+    response = route.fetch()
+    body = response.text()
+    assert 'return onAuthStateChanged(init().auth, cb);' in body
+    body = body.replace('return onAuthStateChanged(init().auth, cb);', 'window.testAuth = cb; cb(null); return () => {};')
+    body, n = re.subn(r'const user = init\(\)\.auth\.currentUser;\s*if \(!user\) throw new Error\("Войдите в аккаунт"\);\s*return user\.getIdToken\(\);',
+                      'return "test-session";', body)
+    assert n == 1
     route.fulfill(response=response, body=body)
 
 
@@ -123,8 +137,46 @@ def check_start_card(browser, base):
         print('A: шаг 1 активен у гостя, «Зарегистрироваться» открывает форму регистрации, шаги 2–4 закрыты')
 
 
+def check_free_plan_button(browser, base):
+    """Профиль вошедшего: у «Старта» действие «Выбрать» подключает бесплатный тариф."""
+    with browser.new_context() as context:
+        context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+        context.route('**/src/cloud/firebase.ts*', mock_auth_signed)
+        account = {'balance': 0, 'plan': None, 'cameras': 1, 'annualUntil': None, 'paidUntil': None,
+                   'status': 'none', 'trialUsed': False, 'autoRenew': True, 'card': None, 'autopayError': None}
+        chosen = []
+
+        def status(route):
+            route.fulfill(status=200, content_type='application/json',
+                          body=json.dumps({'account': account, 'now': 1_800_000_000_000, 'autopay': False, 'next': None, 'ledger': []}))
+
+        def choose(route):
+            chosen.append(json.loads(route.request.post_data))
+            account.update({'plan': 'start', 'cameras': 1, 'status': 'active'})
+            route.fulfill(status=200, content_type='application/json', body=json.dumps({'account': account}))
+
+        context.route('**/api/billing/status', status)
+        context.route('**/api/billing/choose', choose)
+        page = context.new_page()
+        page.goto(base)
+        page.wait_for_function('typeof window.testAuth === "function"')
+        page.evaluate('window.testAuth({uid: "billing-test", email: "test@example.invalid", isAnonymous: false})')
+        page.get_by_role('button', name='test@example.invalid', exact=False).click()
+        modal = page.get_by_role('dialog', name='Профиль')
+        plans = modal.get_by_role('radiogroup', name='Тариф')
+        plans.get_by_role('radio', name=re.compile('Старт')).click()
+        choose_btn = modal.get_by_role('button', name='Выбрать', exact=True)
+        expect(choose_btn).to_be_enabled(timeout=12000)
+        expect(modal.get_by_role('button', name=re.compile('^Оплатить'))).to_have_count(0)
+        choose_btn.click()
+        expect(modal.get_by_role('button', name='Выбран', exact=True)).to_be_disabled()
+        assert chosen == [{'plan': 'start'}], chosen
+        print('A: у «Старта» в профиле кнопка «Выбрать», после нажатия – «Выбран»')
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(channel='chrome', headless=True)
+    check_free_plan_button(browser, 'http://127.0.0.1:5187/')
     check_start_card(browser, 'http://127.0.0.1:5187/')
     check_auth_transitions(browser, 'http://127.0.0.1:5187/')
     check_auth_transitions(browser, 'http://127.0.0.1:5188/', legacy=True)

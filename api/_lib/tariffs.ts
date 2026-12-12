@@ -234,6 +234,22 @@ export function startTrial(acc: Account, plan: PlanId, cameras: number, now: num
   };
 }
 
+/**
+ * Перейти на бесплатный тариф без оплаты и карты: срок и годовая цена сбрасываются,
+ * баланс, карта и история остаются. Платные тарифы подключаются только оплатой.
+ */
+export function chooseFree(acc: Account, plan: PlanId): { account: Account; entries: Entry[] } {
+  const t = TARIFFS[plan];
+  if (t.month !== 0) throw new Error(`Тариф «${t.name}» подключается оплатой`);
+  if (acc.plan === plan && acc.cameras === t.maxCameras && acc.paidUntil == null && acc.annualUntil == null) {
+    return { account: acc, entries: [] };
+  }
+  return {
+    account: { ...acc, plan, cameras: t.maxCameras, annualUntil: null, paidUntil: null, status: "active", autopayError: null },
+    entries: [],
+  };
+}
+
 /** Следующее списание: когда, сколько, хватает ли баланса и сколько возьмём с карты. */
 export function nextCharge(acc: Account, now: number): { at: number; amount: number; enough: boolean; fromCard: number } | null {
   if (!acc.plan || TARIFFS[acc.plan].month === 0 || !acc.autoRenew) return null;
