@@ -313,6 +313,7 @@ fi
 install -d -m 755 /etc/nginx/snippets /etc/nginx/sites-available /etc/nginx/sites-enabled
 grep -q 'sites-enabled' /etc/nginx/nginx.conf || die "nginx.conf не подключает sites-enabled – подключите сайт вручную"
 grep -q 'application/wasm' /etc/nginx/mime.types || warn "В /etc/nginx/mime.types нет application/wasm – добавьте строку: application/wasm wasm;"
+grep -qE 'application/javascript[^;]*\bmjs\b' /etc/nginx/mime.types || warn "В /etc/nginx/mime.types нет mjs – добавьте строку: application/javascript js mjs;"
 # http2 on – с nginx 1.25.1, раньше – в listen
 NGINX_VER=$(nginx -v 2>&1 | sed -n 's|.*nginx/\([0-9.]*\).*|\1|p')
 if printf '%s\n1.25.1\n' "$NGINX_VER" | sort -V -C; then H2_LISTEN=" http2"; H2_LINE=""; else H2_LISTEN=""; H2_LINE="    http2 on;"; fi

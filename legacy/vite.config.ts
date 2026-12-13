@@ -5,6 +5,7 @@
 import { resolve } from "node:path";
 import { type Plugin, defineConfig } from "vite";
 import { abGate } from "../ab/vite.ts";
+import { ortAssetNames } from "../build/asset-names.ts";
 
 const legacy = import.meta.dirname;
 const root = resolve(import.meta.dirname, "..");
@@ -29,13 +30,16 @@ export default defineConfig({
   publicDir: resolve(legacy, "public"),
   plugins: [legacyFirebase(), abGate("b")],
   optimizeDeps: { exclude: ["onnxruntime-web"] },
-  worker: { format: "es" },
+  worker: { format: "es", rollupOptions: { output: { assetFileNames: ortAssetNames } } },
   build: {
     outDir: resolve(root, "dist/b"),
     emptyOutDir: true,
     target: "es2022",
     chunkSizeWarningLimit: 2000,
-    rollupOptions: { input: { main: resolve(legacy, "index.html"), cabinet: resolve(legacy, "cabinet.html") } },
+    rollupOptions: {
+      input: { main: resolve(legacy, "index.html"), cabinet: resolve(legacy, "cabinet.html") },
+      output: { assetFileNames: ortAssetNames },
+    },
   },
   server: {
     port: 5174,
