@@ -69,7 +69,7 @@ echo "== Файлы для скачивания (Mantis Агент, Mantis дл�
 BASE="${MANTIS_RELEASE_URL:-https://github.com/NickKart/mantis-web/releases/latest/download}"
 if [ -f "$REL/agent.sha256" ]; then
   while read -r sum name; do
-    case "$name" in Mantis-Agent-*.zip|Mantis-Installer.pkg|Mantis-Setup.exe) ;; *) continue ;; esac
+    case "$name" in Mantis-Agent-*.zip|Mantis-Installer.pkg|Mantis.dmg|Mantis-Setup.exe) ;; *) continue ;; esac
     if [ -f "$DL/$name" ] && echo "$sum  $DL/$name" | sha256sum -c --quiet >/dev/null 2>&1; then
       echo "   $name – без изменений"
       continue

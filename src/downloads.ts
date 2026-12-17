@@ -7,8 +7,8 @@ const DL = "https://mantis.rcmit.ru/downloads";
 export const DESKTOP_LINKS = {
   /** Windows – приложение Mantis, установщик (Windows 10 и 11, 64-бит). */
   windows: `${DL}/Mantis-Setup.exe`,
-  /** macOS – приложение Mantis, установщик для всех Mac (Apple Silicon и Intel). */
-  mac: `${DL}/Mantis-Installer.pkg`,
+  /** macOS – приложение Mantis, образ диска Mantis.dmg для всех Mac (Apple Silicon и Intel). */
+  mac: `${DL}/Mantis.dmg`,
 } as const;
 
 export type DesktopOs = keyof typeof DESKTOP_LINKS;
@@ -30,8 +30,8 @@ export const DESKTOP_TEXT = {
   login:
     "Войдите в программе с тем же логином и паролем, что и здесь: подписка и статистика у аккаунта общие.",
   mac:
-    "macOS 13 и новее, Mac на M1 и новее или на Intel. Откройте Mantis-Installer.pkg и нажмите «Установить». " +
-    "Если Mac не даёт открыть установщик – «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть».",
+    "macOS 13 и новее, Mac на M1 и новее или на Intel. Откройте Mantis.dmg, перетащите Mantis в папку «Программы» и запустите. " +
+    "Если Mac не даёт открыть программу – «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть».",
   windows:
     "Windows 10 и 11 (64-бит). Откройте Mantis-Setup.exe и нажмите «Установить». " +
     "Если Windows покажет «Система Windows защитила ваш компьютер» – нажмите «Подробнее» → «Выполнить в любом случае».",

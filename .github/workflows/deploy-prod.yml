@@ -10,7 +10,7 @@
 # на них ведут кнопки «Скачать» (https://mantis.rcmit.ru/downloads/...). Если Агент не собрался, сайт всё равно выкладывается.
 #
 # Приложение Mantis для Mac (окно + встроенный Агент, desktop/macos) собирается там же, одной сборкой для Apple Silicon
-# и Intel, и раздаётся как установщик Mantis-Installer.pkg – на него ведёт кнопка «Скачать для macOS».
+# и Intel, и раздаётся как Mantis-Installer.pkg и Mantis.dmg – на Mantis.dmg ведёт кнопка «Скачать для macOS».
 # Страница внутри приложения – из того же коммита, что сайт. Не собралось – остаётся прежний установщик.
 #
 # Приложение Mantis для Windows (окно WebView2 + встроенный Агент, desktop/windows) собирается на windows-машине,
@@ -101,13 +101,14 @@ jobs:
           pkg=desktop/macos/out/Mantis-Installer.pkg
           sudo installer -pkg "$pkg" -target / | tail -1
           codesign --verify --deep --strict /Applications/Mantis.app
-          cd desktop/macos/out && shasum -a 256 Mantis-Installer.pkg > mac-app.sha256 && cat mac-app.sha256
+          cd desktop/macos/out && shasum -a 256 Mantis-Installer.pkg Mantis.dmg > mac-app.sha256 && cat mac-app.sha256
 
       - uses: actions/upload-artifact@v4
         with:
           name: mac-app
           path: |
             desktop/macos/out/Mantis-Installer.pkg
+            desktop/macos/out/Mantis.dmg
             desktop/macos/out/mac-app.sha256
           retention-days: 3
 
@@ -249,8 +250,9 @@ jobs:
           if [ -f mac-out/mac-app.sha256 ]; then
             cat mac-out/mac-app.sha256 >> release/agent.sha256
             cp mac-out/Mantis-Installer.pkg out/
+            cp mac-out/Mantis.dmg out/
           else
-            echo "::warning::Приложение для Mac не собрано – кнопка «Скачать для macOS» будет вести на прежний установщик"
+            echo "::warning::Приложение для Mac не собрано – кнопка «Скачать для macOS» будет вести на прежний файл"
           fi
           if [ -f win-out/win-app.sha256 ]; then
             # sha256sum на Windows ставит «*» перед именем (двоичный режим) – убираем
@@ -271,7 +273,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="prod-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
-          FILES=$(ls out/Mantis-Agent-*.zip out/Mantis-Installer.pkg out/Mantis-Setup.exe 2>/dev/null || true)
+          FILES=$(ls out/Mantis-Agent-*.zip out/Mantis-Installer.pkg out/Mantis.dmg out/Mantis-Setup.exe 2>/dev/null || true)
           gh release create "$TAG" out/mantis.tar.gz out/mantis.tar.gz.sha256 out/version.txt $FILES \
             --target "$GITHUB_SHA" --latest --title "Прод $TAG" \
             --notes "Релиз для mantis.rcmit.ru, коммит $GITHUB_SHA. Сервер подхватит его в течение минуты."
